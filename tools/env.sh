@@ -1,0 +1,11 @@
+# Sourced by the other scripts.
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TOOLS="${IBIS_TOOLS:-$HOME/.ibis-tools}"
+CLI="$TOOLS/arduino-cli"
+ESPTOOL_DIR="$TOOLS/esptool-macos-arm64"
+CORE_DIR="$TOOLS/data/packages/esp32/hardware/esp32/2.0.17"
+CORE_URL="https://espressif.github.io/arduino-esp32/package_esp32_index.json"
+FQBN="esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=default,FlashMode=dio,FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB"
+export ARDUINO_DIRECTORIES_DATA="$TOOLS/data"
+export ARDUINO_DIRECTORIES_DOWNLOADS="$TOOLS/downloads"
+export ARDUINO_DIRECTORIES_USER="$TOOLS/user"
