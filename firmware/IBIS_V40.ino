@@ -56,13 +56,7 @@
 #include <SPI.h>
 #include <GxEPD2_7C.h>
 
-// Custom fonts
-#include <Fonts/fonnts_com_Maison_Neue_Bold9pt7b.h>
-#include <Fonts/fonnts_com_Maison_Neue_Bold18pt7b.h>
-#include <Fonts/fonnts_com_Maison_Neue_Bold24pt7b.h>
-#include <Fonts/fonnts_com_Maison_Neue_Light9pt7b.h>
-#include <Fonts/fonnts_com_Maison_Neue_Light15pt7b.h>
-#include <Fonts/fonnts_com_Maison_Neue_Light18pt7b.h>
+#include "ibis_fonts.h"
 
 #include <Wire.h>
 #include "XPowersLib.h"
