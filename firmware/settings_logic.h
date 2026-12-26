@@ -39,3 +39,100 @@ inline bool validSport(const std::string &s) {
 inline bool validNumbers(float goal, int refreshHours, int trackPeriod) {
   return goal > 0 && goal <= 100000 && refreshHours >= 1 && refreshHours <= 168 && trackPeriod >= 0 && trackPeriod <= 2;
 }
+
+static const size_t MAX_REQUEST_HEAD = 4096;
+static const size_t MAX_REQUEST_BODY = 2048;
+
+enum RequestState { REQUEST_INCOMPLETE, REQUEST_READY, REQUEST_TOO_LARGE, REQUEST_BAD };
+
+inline std::string lowercase(std::string s) {
+  for (char &c : s) c = std::tolower((unsigned char)c);
+  return s;
+}
+
+// Judges the buffered start of an HTTP request before the web server library parses it:
+// the library itself reads any amount of data and blocks until it arrives.
+inline RequestState requestState(const char *data, size_t length) {
+  const std::string s(data, length);
+  const size_t end = s.find("\r\n\r\n");
+  if (end == std::string::npos) return length >= MAX_REQUEST_HEAD ? REQUEST_TOO_LARGE : REQUEST_INCOMPLETE;
+  if (end + 4 > MAX_REQUEST_HEAD) return REQUEST_TOO_LARGE;
+
+  size_t body = 0;
+  bool hasLength = false;
+  for (size_t at = 0; at <= end;) {
+    const size_t next = s.find("\r\n", at);
+    const std::string line = s.substr(at, next - at);
+    for (char c : line) {
+      if (c == '\r' || c == '\n' || c == '\0') return REQUEST_BAD;
+    }
+    if (at > 0) {
+      const size_t colon = line.find(':');
+      if (colon == std::string::npos) return REQUEST_BAD;
+      const std::string name = lowercase(line.substr(0, colon));
+      std::string value = line.substr(colon + 1);
+      value.erase(0, value.find_first_not_of(" \t"));
+      value.erase(value.find_last_not_of(" \t") + 1);
+      if (name == "transfer-encoding") return REQUEST_BAD;
+      if (name == "content-type" && lowercase(value).compare(0, 10, "multipart/") == 0) return REQUEST_BAD;
+      if (name == "content-length") {
+        if (hasLength || value.empty() || value.find_first_not_of("0123456789") != std::string::npos) {
+          return REQUEST_BAD;
+        }
+        hasLength = true;
+        for (char c : value) {
+          body = body * 10 + (c - '0');
+          if (body > MAX_REQUEST_BODY) return REQUEST_TOO_LARGE;
+        }
+      }
+    }
+    at = next + 2;
+  }
+  return length >= end + 4 + body ? REQUEST_READY : REQUEST_INCOMPLETE;
+}
+
+// The frame's own names only, so another website cannot reach it under a name of its own.
+inline bool hostAllowed(const std::string &host, const std::string &ip) {
+  std::string h = lowercase(host);
+  if (h.size() > 3 && h.compare(h.size() - 3, 3, ":80") == 0) h.erase(h.size() - 3);
+  return !h.empty() && (h == "ibis.local" || h == ip || h == "192.168.4.1");
+}
+
+inline bool originAllowed(const std::string &origin, const std::string &host) {
+  return origin.empty() || lowercase(origin) == "http://" + lowercase(host);
+}
+
+inline std::string cookieValue(const std::string &header, const std::string &name) {
+  for (size_t at = 0; at < header.size();) {
+    size_t end = header.find(';', at);
+    if (end == std::string::npos) end = header.size();
+    while (at < end && header[at] == ' ') at++;
+    if (header.compare(at, name.size() + 1, name + "=") == 0) {
+      return header.substr(at + name.size() + 1, end - at - name.size() - 1);
+    }
+    at = end + 1;
+  }
+  return "";
+}
+
+inline bool constantTimeEquals(const void *a, const void *b, size_t length) {
+  const unsigned char *x = (const unsigned char *)a, *y = (const unsigned char *)b;
+  unsigned char difference = 0;
+  for (size_t i = 0; i < length; i++) difference |= x[i] ^ y[i];
+  return difference == 0;
+}
+
+inline std::string urlEncode(const std::string &s) {
+  static const char hex[] = "0123456789ABCDEF";
+  std::string out;
+  for (unsigned char c : s) {
+    if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
+      out += c;
+    } else {
+      out += '%';
+      out += hex[c >> 4];
+      out += hex[c & 15];
+    }
+  }
+  return out;
+}

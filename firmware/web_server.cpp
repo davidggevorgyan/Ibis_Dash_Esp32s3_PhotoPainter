@@ -1,0 +1,382 @@
+#include "web_server.h"
+
+#include <ArduinoJson.h>
+#include <ESPmDNS.h>
+#include <HTTPClient.h>
+#include <WebServer.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <esp_task_wdt.h>
+
+#include "USBCDC.h"
+#include "firmware_version.h"
+#include "ota_update.h"
+#include "settings_logic.h"
+#include "settings_store.h"
+#include "web_auth.h"
+#include "web_pages.h"
+
+extern USBCDC USBSerial;
+
+static const unsigned long REQUEST_WAIT_MS = 5000;
+static const unsigned long REFRESH_DELAY_MS = 5000;
+
+// Hands the library a request that has already been received and checked.
+class BufferedRequest : public WiFiClient {
+public:
+  char data[MAX_REQUEST_HEAD + MAX_REQUEST_BODY];
+  size_t length = 0;
+  size_t at = 0;
+
+  int available() override { return length - at; }
+  int read() override { return at < length ? (uint8_t)data[at++] : -1; }
+  int read(uint8_t *buffer, size_t size) override {
+    size_t count = min(size, length - at);
+    memcpy(buffer, data + at, count);
+    at += count;
+    return count;
+  }
+  int peek() override { return at < length ? (uint8_t)data[at] : -1; }
+  void flush() override {}
+};
+
+// WebServer reads requests of any size and blocks while they arrive. This collects
+// each one without blocking and with fixed limits, then lets WebServer parse it.
+class FrameServer : public WebServer {
+public:
+  FrameServer() : WebServer(80) {}
+
+  void handleClient() override {
+    if (!busy) {
+      _currentClient = _server.available();
+      if (!_currentClient) return;
+      busy = true;
+      started = millis();
+      request.length = request.at = 0;
+    }
+
+    int waiting = _currentClient.available();
+    size_t space = sizeof(request.data) - request.length;
+    if (waiting > 0 && space > 0) {
+      int got = _currentClient.read((uint8_t *)request.data + request.length, min((size_t)waiting, space));
+      if (got > 0) request.length += got;
+    }
+
+    switch (requestState(request.data, request.length)) {
+      case REQUEST_INCOMPLETE: {
+        // Browsers open spare connections; an idle one must not hold up a real one.
+        bool idle = request.length == 0 && millis() - started > 200 && _server.hasClient();
+        if (idle || millis() - started > REQUEST_WAIT_MS || (!_currentClient.connected() && waiting <= 0)) drop();
+        return;
+      }
+      case REQUEST_TOO_LARGE: refuse("413 Payload Too Large"); return;
+      case REQUEST_BAD: refuse("400 Bad Request"); return;
+      case REQUEST_READY: break;
+    }
+
+    if (_parseRequest(request)) {
+      _currentClient.setTimeout(HTTP_MAX_SEND_WAIT / 1000);
+      _contentLength = CONTENT_LENGTH_NOT_SET;
+      _handleRequest();
+    }
+    drop();
+  }
+
+  void drop() {
+    _currentClient.stop();
+    _currentClient = WiFiClient();
+    busy = false;
+  }
+
+private:
+  void refuse(const char *status) {
+    _currentClient.printf("HTTP/1.1 %s\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", status);
+    // Closing with unread data resets the connection and can lose the answer.
+    uint8_t unread[256];
+    for (int i = 0; i < 64 && _currentClient.available() > 0; i++) _currentClient.read(unread, sizeof(unread));
+    drop();
+  }
+
+  BufferedRequest request;
+  bool busy = false;
+  unsigned long started = 0;
+};
+
+static FrameServer server;
+static bool running = false;
+static bool routesAdded = false;
+static bool refreshPending = false;
+static unsigned long refreshAskedAt = 0;
+
+static void reply(int code, const JsonDocument &doc) {
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(code, "application/json", out);
+}
+
+static void replyOk() {
+  JsonDocument doc;
+  doc["ok"] = true;
+  reply(200, doc);
+}
+
+static void fail(int code, const String &message) {
+  JsonDocument doc;
+  doc["error"] = message;
+  reply(code, doc);
+}
+
+// Applied to every route: refuses other host names and requests from other websites.
+static bool allowed() {
+  const String host = server.header("Host");
+  if (!hostAllowed(host.c_str(), WiFi.localIP().toString().c_str()) ||
+      (server.method() == HTTP_POST && !originAllowed(server.header("Origin").c_str(), host.c_str()))) {
+    fail(403, "Forbidden");
+    return false;
+  }
+  return true;
+}
+
+static bool loggedIn() {
+  return authSessionValid(cookieValue(server.header("Cookie").c_str(), "ibis").c_str());
+}
+
+static bool lockedOut() {
+  int seconds = authLockedFor();
+  if (seconds == 0) return false;
+  server.sendHeader("Retry-After", String(seconds));
+  fail(429, "Too many tries. Wait " + String(seconds) + " seconds.");
+  return true;
+}
+
+static void startSession() {
+  server.sendHeader("Set-Cookie", "ibis=" + authStartSession() + "; HttpOnly; SameSite=Strict; Path=/");
+  replyOk();
+}
+
+static void getPage() {
+  server.sendHeader("Cache-Control", "no-store");
+  server.sendHeader("Content-Security-Policy",
+                    "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                    "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+  server.sendHeader("Referrer-Policy", "no-referrer");
+  server.send_P(200, "text/html; charset=utf-8", SETTINGS_PAGE);
+}
+
+static void getState() {
+  JsonDocument doc;
+  doc["mode"] = !authHasPassword() ? "setup" : loggedIn() ? "ready" : "login";
+  reply(200, doc);
+}
+
+static void postSetup() {
+  if (authHasPassword()) return fail(403, "A password is already set");
+  if (lockedOut()) return;
+  const String password = server.arg("password");
+  if (!passwordOk(password.c_str())) return fail(400, "The password needs 8 to 64 characters");
+  if (!authCheckSetupCode(server.arg("code"))) return fail(401, "Wrong code");
+  if (!authSetPassword(password)) return fail(500, "Could not save the password");
+  startSession();
+}
+
+static void postLogin() {
+  if (!authHasPassword()) return fail(409, "No password is set yet");
+  if (lockedOut()) return;
+  if (!authCheckPassword(server.arg("password"))) return fail(401, "Wrong password");
+  startSession();
+}
+
+static void postLogout() {
+  authEndSession();
+  server.sendHeader("Set-Cookie", "ibis=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0");
+  replyOk();
+}
+
+static void getSettings() {
+  const Settings s = settingsLoad();
+  JsonDocument doc;
+  doc["ssid"] = s.ssid;
+  doc["name"] = s.name;
+  doc["sport"] = s.sport;
+  doc["title"] = s.title;
+  doc["goal"] = s.goal;
+  doc["refreshHours"] = s.refreshHours;
+  doc["trackPeriod"] = s.trackPeriod;
+  doc["clientID"] = s.clientId;
+  doc["passwordSet"] = s.wifiPassword.length() > 0;
+  doc["clientSecretSet"] = s.clientSecret.length() > 0;
+  doc["refreshTokenSet"] = s.refreshToken.length() > 0;
+  doc["version"] = FIRMWARE_VERSION;
+  reply(200, doc);
+}
+
+static void savedFromPage(bool credentialsChanged) {
+  applySavedSettings(credentialsChanged);
+  refreshPending = true;
+  refreshAskedAt = millis();
+}
+
+static void postSettings() {
+  const Settings saved = settingsLoad();
+  Settings s = saved;
+  if (server.hasArg("name")) s.name = server.arg("name");
+  if (server.hasArg("title")) s.title = server.arg("title");
+  if (server.hasArg("sport")) s.sport = server.arg("sport");
+  if (server.hasArg("goal")) s.goal = server.arg("goal").toFloat();
+  if (server.hasArg("refreshHours")) s.refreshHours = server.arg("refreshHours").toInt();
+  if (server.hasArg("trackPeriod")) s.trackPeriod = server.arg("trackPeriod").toInt();
+  if (server.hasArg("clientID")) s.clientId = server.arg("clientID");
+  // Blank keeps the saved secret; the Wi-Fi fields are never taken from here.
+  s.clientSecret = server.arg("clientSecret");
+  s.refreshToken = server.arg("refreshToken");
+  s.wifiPassword = "";
+
+  bool credentialsChanged = s.clientId != saved.clientId || s.clientSecret.length() > 0 || s.refreshToken.length() > 0;
+  bool changed = credentialsChanged || s.name != saved.name || s.title != saved.title || s.sport != saved.sport ||
+                 s.goal != saved.goal || s.refreshHours != saved.refreshHours || s.trackPeriod != saved.trackPeriod;
+  if (changed) {
+    const String problem = settingsSave(s);
+    if (problem.length() > 0) return fail(400, problem);
+    savedFromPage(credentialsChanged);
+  }
+  replyOk();
+}
+
+static bool numeric(const String &s) {
+  for (size_t i = 0; i < s.length(); i++) {
+    if (!isDigit(s[i])) return false;
+  }
+  return s.length() > 0;
+}
+
+static void getStravaUrl() {
+  const String clientId = settingsLoad().clientId;
+  if (!numeric(clientId)) return fail(400, "Save your Strava client ID first");
+  JsonDocument doc;
+  doc["url"] = "https://www.strava.com/oauth/authorize?client_id=" + clientId +
+               "&response_type=code&redirect_uri=http://localhost&approval_prompt=force&scope=read,activity:read_all";
+  reply(200, doc);
+}
+
+static void postStravaCode() {
+  const String code = extractStravaCode(server.arg("code").c_str()).c_str();
+  if (code.length() == 0) return fail(400, "That is not a Strava address or code");
+  Settings s = settingsLoad();
+  if (s.clientId.length() == 0 || s.clientSecret.length() == 0) {
+    return fail(400, "Save your Strava client ID and client secret first");
+  }
+
+  String token;
+  int status;
+  {
+    WiFiClientSecure client;
+    client.setCACertBundle(otaCaBundle());
+    client.setHandshakeTimeout(20);
+    HTTPClient http;
+    http.useHTTP10(true);
+    http.setConnectTimeout(10000);
+    http.setTimeout(15000);
+    if (!http.begin(client, "https://www.strava.com/oauth/token")) return fail(502, "Could not reach Strava");
+    http.addHeader("Content-Type", "application/x-www-form-urlencoded");
+    const String body = String("grant_type=authorization_code&client_id=") + urlEncode(s.clientId.c_str()).c_str() +
+                        "&client_secret=" + urlEncode(s.clientSecret.c_str()).c_str() + "&code=" + code;
+    esp_task_wdt_reset();
+    status = http.POST(body);
+    esp_task_wdt_reset();
+    if (status == 200) {
+      JsonDocument filter;
+      filter["refresh_token"] = true;
+      JsonDocument doc;
+      if (!deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter))) {
+        token = doc["refresh_token"] | "";
+      }
+    }
+    http.end();
+  }
+  if (token.length() == 0) {
+    USBSerial.printf("[web] Strava code exchange failed: %d\n", status);
+    return fail(502, "Strava refused the code (" + String(status) + "). Approve again and paste the new address.");
+  }
+
+  s.refreshToken = token;
+  const String problem = settingsSave(s);
+  if (problem.length() > 0) return fail(400, problem);
+  savedFromPage(true);
+  replyOk();
+}
+
+static void postUpdateCheck() {
+  if (!otaEnabled()) return fail(409, "This build does not update itself");
+  otaCheckRequested = true;
+  replyOk();
+}
+
+static void postPassword() {
+  if (lockedOut()) return;
+  const String password = server.arg("password");
+  if (!passwordOk(password.c_str())) return fail(400, "The password needs 8 to 64 characters");
+  if (!authCheckPassword(server.arg("current"))) return fail(403, "Wrong current password");
+  if (!authSetPassword(password)) return fail(500, "Could not save the password");
+  startSession();
+}
+
+static void route(const char *path, HTTPMethod method, void (*handler)(), bool needsSession) {
+  server.on(path, method, [handler, needsSession]() {
+    if (!allowed()) return;
+    if (needsSession && !loggedIn()) return fail(401, "Not logged in");
+    handler();
+  });
+}
+
+static void addRoutes() {
+  static const char *headers[] = {"Cookie", "Host", "Origin"};
+  server.collectHeaders(headers, 3);
+  route("/", HTTP_GET, getPage, false);
+  route("/api/state", HTTP_GET, getState, false);
+  route("/api/setup", HTTP_POST, postSetup, false);
+  route("/api/login", HTTP_POST, postLogin, false);
+  route("/api/logout", HTTP_POST, postLogout, true);
+  route("/api/settings", HTTP_GET, getSettings, true);
+  route("/api/settings", HTTP_POST, postSettings, true);
+  route("/api/strava/url", HTTP_GET, getStravaUrl, true);
+  route("/api/strava/code", HTTP_POST, postStravaCode, true);
+  route("/api/update/check", HTTP_POST, postUpdateCheck, true);
+  route("/api/password", HTTP_POST, postPassword, true);
+  server.onNotFound([]() {
+    if (allowed()) fail(404, "Not found");
+  });
+}
+
+void webStart() {
+  if (running) return;
+  if (!routesAdded) {
+    addRoutes();
+    routesAdded = true;
+  }
+  server.begin();
+  if (MDNS.begin("ibis")) MDNS.addService("http", "tcp", 80);
+  running = true;
+  USBSerial.printf("[web] settings page at http://ibis.local and http://%s, free heap %u\n",
+                   WiFi.localIP().toString().c_str(), ESP.getFreeHeap());
+}
+
+void webLoop() {
+  if (running) server.handleClient();
+}
+
+void webStop() {
+  if (!running) return;
+  server.drop();
+  server.close();
+  MDNS.end();
+  running = false;
+}
+
+bool webRunning() { return running; }
+
+bool webTakeRefreshRequest() {
+  if (!refreshPending || millis() - refreshAskedAt < REFRESH_DELAY_MS) return false;
+  refreshPending = false;
+  return true;
+}

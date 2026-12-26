@@ -29,5 +29,46 @@ int main() {
   assert(!validNumbers(1000, 0, 0));
   assert(!validNumbers(1000, 169, 0));
   assert(!validNumbers(1000, 12, 3));
+
+  auto state = [](const std::string &r) { return requestState(r.data(), r.size()); };
+  assert(state("GET / HTTP/1.1\r\nHost: ibis.local\r\n\r\n") == REQUEST_READY);
+  assert(state("GET / HTTP/1.1\r\nHost: ibis.local\r\n") == REQUEST_INCOMPLETE);
+  assert(state("POST /a HTTP/1.1\r\nContent-Length: 3\r\n\r\nab") == REQUEST_INCOMPLETE);
+  assert(state("POST /a HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc") == REQUEST_READY);
+  assert(state("POST /a HTTP/1.1\r\ncontent-length: 2048\r\n\r\n") == REQUEST_INCOMPLETE);
+  assert(state("POST /a HTTP/1.1\r\nContent-Length: 2049\r\n\r\n") == REQUEST_TOO_LARGE);
+  assert(state("POST /a HTTP/1.1\r\nContent-Length: 99999999999999999999\r\n\r\n") == REQUEST_TOO_LARGE);
+  assert(state("POST /a HTTP/1.1\r\nContent-Length: -1\r\n\r\n") == REQUEST_BAD);
+  assert(state("POST /a HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\na") == REQUEST_BAD);
+  assert(state("POST /a HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n") == REQUEST_BAD);
+  assert(state("POST /a HTTP/1.1\r\nContent-Type: Multipart/form-data\r\n\r\n") == REQUEST_BAD);
+  assert(state("GET / HTTP/1.1\r\nno colon\r\n\r\n") == REQUEST_BAD);
+  assert(state("GET / HTTP/1.1\r\nA: b\nContent-Length: 9\r\n\r\n") == REQUEST_BAD);
+  assert(state(std::string(MAX_REQUEST_HEAD, 'a')) == REQUEST_TOO_LARGE);
+
+  assert(hostAllowed("ibis.local", "10.0.0.5"));
+  assert(hostAllowed("IBIS.local:80", "10.0.0.5"));
+  assert(hostAllowed("10.0.0.5", "10.0.0.5"));
+  assert(hostAllowed("192.168.4.1", "0.0.0.0"));
+  assert(!hostAllowed("evil.example", "10.0.0.5"));
+  assert(!hostAllowed("ibis.local.evil.example", "10.0.0.5"));
+  assert(!hostAllowed("", "10.0.0.5"));
+
+  assert(originAllowed("", "ibis.local"));
+  assert(originAllowed("http://ibis.local", "ibis.local"));
+  assert(!originAllowed("http://evil.example", "ibis.local"));
+  assert(!originAllowed("null", "ibis.local"));
+  assert(!originAllowed("https://ibis.local", "ibis.local"));
+
+  assert(cookieValue("ibis=abc", "ibis") == "abc");
+  assert(cookieValue("a=1; ibis=abc; b=2", "ibis") == "abc");
+  assert(cookieValue("xibis=abc", "ibis") == "");
+  assert(cookieValue("", "ibis") == "");
+
+  assert(constantTimeEquals("abc", "abc", 3));
+  assert(!constantTimeEquals("abc", "abd", 3));
+
+  assert(urlEncode("aZ9-_.~") == "aZ9-_.~");
+  assert(urlEncode("a&b=c d") == "a%26b%3Dc%20d");
   puts("settings logic: OK");
 }

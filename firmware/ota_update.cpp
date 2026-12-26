@@ -178,6 +178,8 @@ static bool download(const String &tag, int attempt) {
   return true;
 }
 
+const uint8_t *otaCaBundle() { return CA_BUNDLE; }
+
 bool otaEnabled() {
   Version v;
   return parseVersion(FIRMWARE_VERSION, v);

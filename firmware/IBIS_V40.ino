@@ -86,6 +86,10 @@ USBCDC USBSerial;
 #include "ibis_logos.h"
 #include "ota_update.h"
 #include "settings_store.h"
+#include "display.h"
+#include "qr_screen.h"
+#include "web_auth.h"
+#include "web_server.h"
 
 bool otaCheckRequested = false;
 bool updateTrialRunning = false;
@@ -98,14 +102,6 @@ bool updateTrialRunning = false;
 #define PMU_SDA 47
 #define PMU_SCL 48
 #define PMU_IRQ 21
-
-static const int EPD_BUSY = 13;
-static const int EPD_RST  = 12;
-static const int EPD_DC   = 8;
-static const int EPD_CS   = 9;
-static const int EPD_SCK  = 10;
-static const int EPD_MOSI = 11;
-static const int EPD_MISO = -1;
 
 static const int ACT_LED_PIN = 42;
 static const int BOOT_BUTTON_PIN = 0;
@@ -195,11 +191,7 @@ XPowersAXP2101 PMU;
 Preferences preferences;
 String serialInputBuffer = "";
 
-// Quarter-height buffer to save RAM: every firstPage()/nextPage() body runs
-// four times per refresh, so it must only draw.
-GxEPD2_7C<GxEPD2_730c_GDEP073E01, GxEPD2_730c_GDEP073E01::HEIGHT / 4> display(
-  GxEPD2_730c_GDEP073E01(EPD_CS, EPD_DC, EPD_RST, EPD_BUSY)
-);
+EpdDisplay display(GxEPD2_730c_GDEP073E01(EPD_CS, EPD_DC, EPD_RST, EPD_BUSY));
 
 // ===== USB COMPOSITE DEVICE =====
 // Minimal HID report descriptor - presents as a "vendor defined" HID device
@@ -852,6 +844,9 @@ void connectWiFi() {
     return;
   }
   
+  // The settings page keeps Wi-Fi up on USB; there is nothing to do then.
+  if (webRunning() && WiFi.status() == WL_CONNECTED && WiFi.SSID() == WIFI_SSID) return;
+  
   USBSerial.print("Connecting to WiFi: ");
   USBSerial.println(WIFI_SSID);
   
@@ -888,6 +883,7 @@ bool testWiFiConnection() {
   
   USBSerial.println("Testing WiFi connection...");
   
+  wifiOff();  // a live connection would make the test pass without trying
   WiFi.mode(WIFI_STA);
   WiFi.setTxPower(WIFI_POWER_11dBm);
   WiFi.begin(WIFI_SSID.c_str(), WIFI_PASS.c_str());
@@ -905,15 +901,56 @@ bool testWiFiConnection() {
   if (success) USBSerial.println(" WiFi OK!");
   else         USBSerial.println(" WiFi FAILED!");
   
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_OFF);
+  disconnectWiFi();
   
   return success;
 }
 
-void disconnectWiFi() {
+static unsigned long wifiTriedAt = 0;  // last background attempt; 0 = try now
+
+void wifiOff() {
+  webStop();
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
+  wifiTriedAt = 0;
+}
+
+// Leaves Wi-Fi up while the settings page is being served on USB power.
+void disconnectWiFi() {
+  if (webRunning() && (PMU.isVbusIn() || USBSerial)) return;
+  wifiOff();
+}
+
+// Called from loop(), so only on USB power. Never blocks while connecting.
+void serveSettingsPage() {
+  if (updateTrialRunning) return;
+  bool connected = WiFi.status() == WL_CONNECTED;
+  
+  // The saved network was changed or removed: leave the old one.
+  if (webRunning() && (WIFI_SSID.length() == 0 || (connected && WiFi.SSID() != WIFI_SSID))) {
+    wifiOff();
+    return;
+  }
+  if (WIFI_SSID.length() == 0) return;
+  
+  if (connected && WiFi.SSID() == WIFI_SSID) {
+    if (!webRunning()) {
+      WiFi.setTxPower(WIFI_POWER_19_5dBm);
+      webStart();
+    }
+    webLoop();
+  } else if (wifiTriedAt == 0 || millis() - wifiTriedAt >= 30000) {
+    wifiTriedAt = millis();
+    WiFi.mode(WIFI_STA);
+    WiFi.setTxPower(WIFI_POWER_11dBm);
+    WiFi.begin(WIFI_SSID.c_str(), WIFI_PASS.c_str());
+  }
+}
+
+void logWebMemory() {
+  if (!webRunning()) return;
+  USBSerial.printf("[web] free heap %u, lowest %u, largest block %u\n", ESP.getFreeHeap(),
+                   ESP.getMinFreeHeap(), ESP.getMaxAllocHeap());
 }
 
 void initTime() {
@@ -1897,6 +1934,7 @@ void updateStravaAndDisplay(bool forceFetch, bool forceRedraw) {
   }
   
   checkForUpdate();
+  logWebMemory();
   
   USBSerial.println("========== UPDATE COMPLETE ==========\n");
 }
@@ -2017,6 +2055,7 @@ void processSerialCommand(String command) {
           USBSerial.println("Fetching Strava data...");
           feedWatchdog();
           fetchStravaData();
+          logWebMemory();
           disconnectWiFi();
           
           USBSerial.println("STRAVA_OK");
@@ -2041,6 +2080,10 @@ void processSerialCommand(String command) {
     USBSerial.println("Drawing setup screen...");
     drawSetupScreen();
     USBSerial.println("SETUP_SCREEN_DRAWN");
+  }
+  else if (command == "SHOW_CODE") {  // temporary, until the KEY button does this
+    showCodeScreen();
+    USBSerial.println("CODE_SCREEN_DRAWN");
   }
   else if (command == "GO_SLEEP") {
     USBSerial.println("Sleep requested");
@@ -2139,9 +2182,18 @@ void saveConfigFromSerial(String jsonStr) {
     return;
   }
   
+  applySavedSettings(doc.containsKey("clientID") || doc.containsKey("clientSecret") ||
+                     doc.containsKey("refreshToken"));
+  
+  USBSerial.println("Configuration saved!");
+  USBSerial.println("SUCCESS");
+}
+
+// Shared by SET_CONFIG and the settings page.
+void applySavedSettings(bool credentialsChanged) {
   loadConfiguration();
   
-  if (doc.containsKey("clientID") || doc.containsKey("clientSecret") || doc.containsKey("refreshToken")) {
+  if (credentialsChanged) {
     cachedAccessToken[0] = '\0';
     tokenExpiresAt = 0;
     USBSerial.println("  - Token cache cleared");
@@ -2151,9 +2203,30 @@ void saveConfigFromSerial(String jsonStr) {
   // the next fetch always redraws
   lastDrawnKmDone          = -1.0;
   lastDrawnActivitiesCount = -1;
+}
+
+// The setup code goes only to the screen: never to serial or a web response.
+void showCodeScreen() {
+  SPI.end();
+  delay(100);
+  SPI.begin(EPD_SCK, EPD_MISO, EPD_MOSI, EPD_CS);
+  epd_deep_init();
+  display.init(115200, true, 2, false);
+  display.setRotation(2);
+  feedWatchdog();
   
-  USBSerial.println("Configuration saved!");
-  USBSerial.println("SUCCESS");
+  String url = "http://ibis.local";
+  String fallback = "";
+  if (WiFi.status() == WL_CONNECTED) {
+    url = "http://" + WiFi.localIP().toString();
+    fallback = "or " + url;
+  }
+  String last = authHasPassword() ? String("Password is set") : "Code: " + authNewSetupCode();
+  qrScreenShow(url, "http://ibis.local", fallback, last);
+  epd_wait_busy();
+  
+  // The dashboard is no longer on screen, so the next update must draw it.
+  lastDrawnActivitiesCount = -1;
 }
 
 void wipeConfig() {
@@ -2284,7 +2357,7 @@ void go_to_deep_sleep() {
   }
   
   feedWatchdog();
-  disconnectWiFi();
+  wifiOff();
   
   USBSerial.println("Configuring wake sources:");
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
@@ -2578,9 +2651,14 @@ void loop() {
   }
   
   handleSerialCommands();
+  if (usbDisconnectCount == 0) serveSettingsPage();
   if (otaCheckRequested) {
     otaCheckRequested = false;
     checkForUpdate();
+    logWebMemory();
+  }
+  if (webTakeRefreshRequest() && WIFI_SSID.length() > 0 && hasStravaCredentials()) {
+    updateStravaAndDisplay(true, true);
   }
   
   if (sleepRequested) {
@@ -2654,5 +2732,5 @@ void loop() {
     lastBatteryCheck = currentMillis;
   }
   
-  delay(100);
+  delay(webRunning() ? 10 : 100);
 }

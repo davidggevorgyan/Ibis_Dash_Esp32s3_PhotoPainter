@@ -1,0 +1,193 @@
+#pragma once
+#include <pgmspace.h>
+
+// Static page: values are filled in by script with .value and .textContent only.
+static const char SETTINGS_PAGE[] PROGMEM = R"HTML(<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ibis Dash</title>
+<style>
+body{font:16px/1.4 system-ui,sans-serif;margin:0 auto;max-width:28rem;padding:1rem;color:#111;background:#fff}
+h1{font-size:1.5rem}h2{font-size:1.1rem;margin-top:2rem}
+label{display:block;margin-top:.8rem;font-weight:600}
+input,select,button{font:inherit;box-sizing:border-box;width:100%;padding:.6rem;margin-top:.2rem;border:1px solid #888;border-radius:6px;background:#fff;color:#111}
+button{background:#c4320a;border-color:#c4320a;color:#fff;margin-top:1rem}
+.s{font-weight:400;color:#666}
+#msg{position:sticky;top:0;background:#fff3cd;padding:.6rem;border-radius:6px}
+a{color:#c4320a}
+</style>
+</head>
+<body>
+<h1>Ibis Dash</h1>
+<p id="msg" hidden></p>
+
+<form id="setup" hidden>
+<p>Choose a settings password. The 6-digit code is on the frame's screen.</p>
+<label for="code">Code from the screen</label>
+<input id="code" inputmode="numeric" autocomplete="off" maxlength="6" required>
+<label for="newpw">New password (at least 8 characters)</label>
+<input id="newpw" type="password" autocomplete="new-password" minlength="8" maxlength="64" required>
+<button>Set password</button>
+</form>
+
+<form id="login" hidden>
+<label for="pw">Settings password</label>
+<input id="pw" type="password" autocomplete="current-password" required>
+<button>Log in</button>
+</form>
+
+<div id="ready" hidden>
+<form id="settings">
+<h2>Wi-Fi</h2>
+<p>Network: <b id="ssid"></b><br>Password: <span id="passwordSet"></span></p>
+<h2>Dashboard</h2>
+<label for="name">Name</label><input id="name" maxlength="64">
+<label for="title">Title (optional)</label><input id="title" maxlength="64">
+<label for="sport">Sport</label>
+<select id="sport"><option>Run</option><option>Ride</option><option>Swim</option><option>Hike</option><option>Walk</option></select>
+<label for="goal">Goal (km)</label><input id="goal" type="number" min="1" max="100000" step="any" required>
+<label for="trackPeriod">Tracking period</label>
+<select id="trackPeriod"><option value="0">Year</option><option value="1">Month</option><option value="2">Week</option></select>
+<label for="refreshHours">Refresh every (hours)</label><input id="refreshHours" type="number" min="1" max="168" required>
+<h2>Strava</h2>
+<label for="clientID">Client ID</label><input id="clientID" inputmode="numeric" autocomplete="off">
+<label for="clientSecret">Client secret <span class="s" id="clientSecretSet"></span></label>
+<input id="clientSecret" type="password" autocomplete="new-password" placeholder="Blank keeps the saved one">
+<label for="refreshToken">Refresh token <span class="s" id="refreshTokenSet"></span></label>
+<input id="refreshToken" type="password" autocomplete="new-password" placeholder="Blank keeps the saved one">
+<button>Save</button>
+</form>
+
+<button id="connect">Connect Strava</button>
+<div id="strava" hidden>
+<p>1. <a id="authlink" target="_blank" rel="noopener noreferrer">Approve on Strava</a><br>
+2. The browser then fails to open a "localhost" page. Copy that whole address and paste it here.</p>
+<form id="finish">
+<label for="pasted">Pasted address</label><input id="pasted" autocomplete="off" required>
+<button>Finish connecting</button>
+</form>
+</div>
+
+<h2>Settings password</h2>
+<form id="change">
+<label for="current">Current password</label><input id="current" type="password" autocomplete="current-password" required>
+<label for="next">New password</label><input id="next" type="password" autocomplete="new-password" minlength="8" maxlength="64" required>
+<button>Change password</button>
+</form>
+
+<h2>Firmware</h2>
+<p>Version <span id="version"></span></p>
+<button id="update">Check for update now</button>
+<button id="logout">Log out</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const FIELDS = ['name','title','sport','goal','trackPeriod','refreshHours','clientID'];
+const SECRETS = ['clientSecret','refreshToken'];
+
+function say(text) {
+  $('msg').textContent = text;
+  $('msg').hidden = !text;
+}
+
+async function api(method, path, data) {
+  const options = {method, credentials: 'same-origin'};
+  if (data) options.body = new URLSearchParams(data);
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch (e) {
+    throw new Error('No answer from the frame. It may be busy redrawing; try again in a minute.');
+  }
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401 && body.error === 'Not logged in') await show();
+    throw new Error(body.error || 'Request failed (' + response.status + ')');
+  }
+  return body;
+}
+
+async function show() {
+  const {mode} = await api('GET', '/api/state');
+  for (const id of ['setup','login','ready']) $(id).hidden = id !== mode;
+  if (mode === 'ready') await load();
+}
+
+async function load() {
+  const s = await api('GET', '/api/settings');
+  for (const id of FIELDS) $(id).value = s[id];
+  for (const id of SECRETS) $(id).value = '';
+  $('ssid').textContent = s.ssid || 'Not set';
+  for (const id of ['passwordSet','clientSecretSet','refreshTokenSet']) $(id).textContent = s[id] ? 'Set' : 'Not set';
+  $('version').textContent = s.version;
+}
+
+async function save() {
+  const data = {};
+  for (const id of FIELDS.concat(SECRETS)) data[id] = $(id).value;
+  await api('POST', '/api/settings', data);
+  await load();
+}
+
+function on(id, event, action) {
+  $(id).addEventListener(event, async e => {
+    e.preventDefault();
+    say('');
+    try {
+      await action();
+    } catch (error) {
+      say(error.message);
+    }
+  });
+}
+
+on('setup', 'submit', async () => {
+  await api('POST', '/api/setup', {code: $('code').value.trim(), password: $('newpw').value});
+  $('setup').reset();
+  await show();
+});
+on('login', 'submit', async () => {
+  await api('POST', '/api/login', {password: $('pw').value});
+  $('login').reset();
+  await show();
+});
+on('settings', 'submit', async () => {
+  await save();
+  say('Saved.');
+});
+on('connect', 'click', async () => {
+  await save();
+  const {url} = await api('GET', '/api/strava/url');
+  $('authlink').href = url;
+  $('strava').hidden = false;
+});
+on('finish', 'submit', async () => {
+  say('Connecting...');
+  await api('POST', '/api/strava/code', {code: $('pasted').value});
+  $('finish').reset();
+  $('strava').hidden = true;
+  await load();
+  say('Strava connected. The frame redraws in a moment.');
+});
+on('change', 'submit', async () => {
+  await api('POST', '/api/password', {current: $('current').value, password: $('next').value});
+  $('change').reset();
+  say('Password changed.');
+});
+on('update', 'click', async () => {
+  await api('POST', '/api/update/check', {});
+  say('Checking. If there is a newer version the frame installs it and restarts.');
+});
+on('logout', 'click', async () => {
+  await api('POST', '/api/logout', {});
+  await show();
+});
+
+show().catch(error => say(error.message));
+</script>
+</body>
+</html>
+)HTML";
