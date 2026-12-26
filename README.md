@@ -48,7 +48,9 @@ The "hardest" part is getting Strava API credentials, and even that takes like 5
     tools/flash.sh          # install over USB (keeps your settings)
 
 The scripts run on macOS (Apple Silicon); `setup.sh` and `build.sh` also run on x86-64
-Linux. `flash.sh` is macOS only and writes just the firmware, so the board needs the one
+Linux. On Linux, the build also needs pyserial installed for the system `python3`
+(`pip install pyserial==3.5`), because core 2.0.17 runs `esptool.py` with it.
+`flash.sh` is macOS only and writes just the firmware, so the board needs the one
 Arduino IDE upload from the setup steps first. The Arduino IDE can't build the firmware
 itself, because `build.sh` generates a file it needs.
 
@@ -110,7 +112,7 @@ ibis-dash/
 │   ├── Ibis.exe        ← Windows setup app
 │   └── Ibis.py         ← Python source if you're curious
 ├── docs/
-│   └── USER_MANUAL.md  ← More detailed instructions if you get stuck
+│   └── QUICKSTART.md   ← Short setup guide, buttons and battery life
 ├── README.md           ← You are here
 └── LICENSE             ← MIT-ish, see below
 ```

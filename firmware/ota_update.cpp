@@ -60,6 +60,10 @@ static int httpGet(HTTPClient &http, WiFiClientSecure &client, const String &url
   if (code < 0) {
     char reason[100] = "";
     int tls = client.lastError(reason, sizeof(reason));
+    if (tls >= 0) {  // after a successful connect, core 2.0.17 returns the socket number here
+      tls = 0;
+      reason[0] = '\0';
+    }
     USBSerial.printf("[OTA] request error %d, TLS %d %s, free heap %u, largest block %u\n", code, tls,
                      reason, ESP.getFreeHeap(), ESP.getMaxAllocHeap());
   }
@@ -77,9 +81,17 @@ static bool fetchLatestTag(String &tag) {
   JsonDocument filter;
   filter["tag_name"] = true;
   JsonDocument doc;
-  if (deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter))) return false;
+  DeserializationError error = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
+  if (error) {
+    USBSerial.printf("[OTA] release JSON is invalid: %s\n", error.c_str());
+    return false;
+  }
   tag = doc["tag_name"] | "";
-  return tag.length() > 0;
+  if (tag.length() == 0) {
+    USBSerial.println("[OTA] release has no tag_name");
+    return false;
+  }
+  return true;
 }
 
 static bool download(const String &tag, int attempt) {

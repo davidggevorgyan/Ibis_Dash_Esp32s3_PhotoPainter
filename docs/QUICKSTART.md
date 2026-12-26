@@ -2,7 +2,7 @@
 
 ## Setup
 
-1. **Flash the firmware** to your ESP32-S3-PhotoPainter using Arduino IDE
+1. **Flash the firmware** to your ESP32-S3-PhotoPainter: do the one-time Arduino IDE upload (steps 1-4 of the README [setup](../README.md#setup-the-short-version)), then follow [Building and updating](../README.md#building-and-updating) (flashing needs macOS)
 2. **Run `Ibis.exe`** on your PC (board connected via USB)
 3. **Follow the setup wizard** - enter WiFi, Strava credentials, your name, and goal
 4. **Done!** Your Strava stats will appear on the display
