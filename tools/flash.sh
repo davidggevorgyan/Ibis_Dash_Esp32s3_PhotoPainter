@@ -12,6 +12,10 @@ port() {
   echo "${ports[0]}"
 }
 
+for f in "$ROOT/build/boot_app0.bin" "$ROOT/build/ibis.bin"; do
+  [ -f "$f" ] || { echo "missing $f; run tools/build.sh first" >&2; exit 1; }
+done
+
 # Reset into the ROM bootloader. This reports an error because the port changes name.
 p="$(port)"
 "$ESPTOOL" --port "$p" --after no-reset flash-id >/dev/null 2>&1 || true

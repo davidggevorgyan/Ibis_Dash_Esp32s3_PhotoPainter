@@ -11,9 +11,9 @@ import tty
 def main():
     if len(sys.argv) < 2:
         sys.exit("usage: serial_cmd.py COMMAND [SECONDS]")
-    command = sys.argv[1]
-    if command == "GET_CONFIG":
+    if any("GET_CONFIG" in arg for arg in sys.argv[1:]):
         sys.exit("refusing GET_CONFIG: it prints secrets")
+    command = sys.argv[1]
     seconds = float(sys.argv[2]) if len(sys.argv) > 2 else 3
     ports = glob.glob("/dev/cu.usbmodem*")
     if len(ports) != 1:
