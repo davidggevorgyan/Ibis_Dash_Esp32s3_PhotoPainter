@@ -65,7 +65,7 @@ fork this project, change it to your fork.
 | Button | What it does |
 |--------|--------------|
 | BOOT | Fetch data and refresh the screen |
-| KEY | Not used |
+| KEY | Short press: open the settings page for 10 minutes and show its QR code. Hold 10 seconds until the light blinks, then let go: forget the settings password, Wi-Fi password, Strava client secret and refresh token |
 | PWR | Power on and off |
 
 See the [quick start guide](docs/QUICKSTART.md) for battery life and the battery indicator.

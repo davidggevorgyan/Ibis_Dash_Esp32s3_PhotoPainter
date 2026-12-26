@@ -122,6 +122,12 @@ static const int WATCHDOG_TIMEOUT_SECONDS = 120;
 static const int CRASH_LOOP_THRESHOLD = 3;
 static const int FACTORY_RESET_HOLD_MS = 5000;
 
+// KEY button: released after 10 s forgets the secrets. Still down after 30 s is
+// a stuck key, which must never wipe anything.
+static const unsigned long KEY_FORGET_MS = 10 * 1000UL;
+static const unsigned long KEY_STUCK_MS = 30 * 1000UL;
+static const unsigned long SETTINGS_PAGE_MS = 10 * 60 * 1000UL;
+
 // Pairing mode duration
 #define PAIRING_MODE_DURATION_MS (30 * 60 * 1000UL)  // 30 minutes
 
@@ -258,6 +264,10 @@ bool isConfigured = false;
 
 // Sleep control flag - set by serial commands to trigger sleep after command completes
 bool sleepRequested = false;
+
+// The page opened with KEY: keeps the frame and its server up, also on battery.
+bool settingsPageOpen = false;
+unsigned long settingsOpenedAt = 0;
 
 
 // =============================================================================
@@ -918,13 +928,17 @@ void wifiOff() {
   wifiTriedAt = 0;
 }
 
-// Leaves Wi-Fi up while the settings page is being served on USB power.
+bool onUsbPower() {
+  return PMU.isVbusIn() || USBSerial;
+}
+
+// Leaves Wi-Fi up while the settings page is being served.
 void disconnectWiFi() {
-  if (webRunning() && (PMU.isVbusIn() || USBSerial)) return;
+  if (webRunning() && (settingsPageOpen || onUsbPower())) return;
   wifiOff();
 }
 
-// Called from loop(), so only on USB power. Never blocks while connecting.
+// Called from loop(): on USB power, or while KEY has the page open. Never blocks while connecting.
 void serveSettingsPage() {
   if (updateTrialRunning) return;
   bool connected = WiFi.status() == WL_CONNECTED;
@@ -2097,10 +2111,6 @@ void processSerialCommand(String command) {
     drawSetupScreen();
     USBSerial.println("SETUP_SCREEN_DRAWN");
   }
-  else if (command == "SHOW_CODE") {  // temporary, until the KEY button does this
-    showCodeScreen();
-    USBSerial.println("CODE_SCREEN_DRAWN");
-  }
   else if (command == "GO_SLEEP") {
     USBSerial.println("Sleep requested");
     USBSerial.println("OK");
@@ -2222,7 +2232,7 @@ void applySavedSettings(bool credentialsChanged) {
 }
 
 // The setup code goes only to the screen: never to serial or a web response.
-void showCodeScreen() {
+void showSettingsScreen() {
   SPI.end();
   delay(100);
   SPI.begin(EPD_SCK, EPD_MISO, EPD_MOSI, EPD_CS);
@@ -2322,9 +2332,13 @@ void print_wakeup_reason() {
       break;
       
     case ESP_SLEEP_WAKEUP_EXT1:
-      USBSerial.println("Wakeup: BOOT button pressed");
-      wasManualWake = true;
-      USBSerial.println("  → Will fetch fresh Strava data");
+      if (wokenByKey()) {
+        USBSerial.println("Wakeup: KEY button pressed");
+      } else {
+        USBSerial.println("Wakeup: BOOT button pressed");
+        wasManualWake = true;
+        USBSerial.println("  → Will fetch fresh Strava data");
+      }
       break;
       
     case ESP_SLEEP_WAKEUP_TIMER:
@@ -2385,9 +2399,24 @@ void go_to_deep_sleep() {
   USBSerial.print(REFRESH_HOURS);
   USBSerial.println(" hours");
   
-  const uint64_t button_mask = 1ULL << GPIO_NUM_0;
-  esp_sleep_enable_ext1_wakeup(button_mask, ESP_EXT1_WAKEUP_ANY_LOW);
+  // A KEY that stays down would wake the frame again at once, for ever.
+  for (unsigned long start = millis(); digitalRead(USER_BUTTON_PIN) == LOW && millis() - start < 3000;) {
+    delay(10);
+    feedWatchdog();
+  }
+  uint64_t button_mask = 1ULL << GPIO_NUM_0;
   USBSerial.println("  ✓ BOOT button (GPIO 0)");
+  if (digitalRead(USER_BUTTON_PIN) == HIGH) {
+    button_mask |= 1ULL << GPIO_NUM_4;
+    // The pull-up must stay powered in sleep, or the pin floats low.
+    rtc_gpio_pullup_en(GPIO_NUM_4);
+    rtc_gpio_pulldown_dis(GPIO_NUM_4);
+    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
+    USBSerial.println("  ✓ KEY button (GPIO 4)");
+  } else {
+    USBSerial.println("  ⚠ KEY is stuck down - not used as a wake source");
+  }
+  esp_sleep_enable_ext1_wakeup(button_mask, ESP_EXT1_WAKEUP_ANY_LOW);
   
   esp_sleep_enable_ext0_wakeup(GPIO_NUM_21, 0);
   USBSerial.println("  ✓ USB connection (GPIO 21 - PMU IRQ)");
@@ -2395,7 +2424,7 @@ void go_to_deep_sleep() {
   pmu_prepare_for_esp32_sleep();
   
   USBSerial.println("Going to sleep NOW...");
-  USBSerial.println("Wake triggers: Timer | BOOT button | USB plug-in");
+  USBSerial.println("Wake triggers: Timer | BOOT or KEY button | USB plug-in");
   USBSerial.flush();
   
   digitalWrite(ACT_LED_PIN, LOW);
@@ -2413,9 +2442,93 @@ void go_to_deep_sleep() {
 
 RTC_DATA_ATTR bool setupScreenDrawn = false;
 
+
+// =============================================================================
+// KEY BUTTON & SETTINGS PAGE
+// =============================================================================
+
+bool wokenByKey() {
+  return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1 &&
+         (esp_sleep_get_ext1_wakeup_status() & (1ULL << GPIO_NUM_4));
+}
+
+// Waits for KEY to come up. True if that was a short press; a long one forgets
+// the secrets and restarts; false if KEY is stuck.
+bool keyPressIsShort() {
+  const unsigned long start = millis();
+  unsigned long upSince = 0;
+  unsigned long held = 0;
+  while (upSince == 0 || millis() - upSince < 50) {  // debounce the release
+    feedWatchdog();
+    if (digitalRead(USER_BUTTON_PIN) == LOW) {
+      upSince = 0;
+      held = millis() - start;
+      if (held >= KEY_STUCK_MS) {
+        digitalWrite(ACT_LED_PIN, LOW);
+        return false;
+      }
+      // Blinking says: held long enough, let go.
+      if (held >= KEY_FORGET_MS) digitalWrite(ACT_LED_PIN, (held / 100) % 2);
+    } else if (upSince == 0) {
+      upSince = millis();
+    }
+    delay(10);
+  }
+  if (held < KEY_FORGET_MS) return true;
+
+  USBSerial.println("KEY held: forgetting passwords and Strava secrets");
+  authForget();
+  settingsForgetSecrets();
+  blinkLED(10);
+  ESP.restart();
+  return false;
+}
+
+void openSettings() {
+  if (updateTrialRunning || otaIsOnTrial()) return;
+  loadConfiguration();
+  connectWiFi();
+  if (WiFi.status() != WL_CONNECTED) {
+    USBSerial.println("Settings page: no Wi-Fi");
+    disconnectWiFi();
+    return;
+  }
+  webStart();
+  showSettingsScreen();
+  settingsPageOpen = true;
+  settingsOpenedAt = millis();
+}
+
+// After 10 minutes: put the dashboard back, and sleep if on battery.
+void closeSettings() {
+  settingsPageOpen = false;
+  if (!onUsbPower()) wifiOff();
+  loadConfiguration();
+  if (WIFI_SSID.length() > 0 && hasStravaCredentials()) {
+    updateStravaAndDisplay(true, true);
+  } else {
+    drawSetupScreen();
+    setupScreenDrawn = true;
+  }
+  if (!onUsbPower()) {
+    setupScreenDrawn = false;
+    go_to_deep_sleep();
+  }
+}
+
+
 void setup() {
   initWatchdog();  // first, so an early hang in a trial build resets and rolls back
   WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0);
+  
+  // KEY first, so the hold is timed from the press that woke the frame.
+  pinMode(ACT_LED_PIN, OUTPUT);
+  rtc_gpio_hold_dis(GPIO_NUM_4);  // left held by the button wake-up
+  rtc_gpio_deinit(GPIO_NUM_4);
+  pinMode(USER_BUTTON_PIN, INPUT_PULLUP);
+  delay(5);
+  const bool keyWake = wokenByKey();
+  const bool keyShortPress = keyWake && keyPressIsShort();
   
   Wire.begin(PMU_SDA, PMU_SCL);
   delay(50);
@@ -2432,13 +2545,11 @@ void setup() {
   
   loadConfiguration();
   
-  pinMode(ACT_LED_PIN, OUTPUT);
   pinMode(EPD_RST, OUTPUT);
   pinMode(EPD_BUSY, INPUT);
   pinMode(EPD_DC, OUTPUT);
   pinMode(EPD_CS, OUTPUT);
   pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
-  pinMode(USER_BUTTON_PIN, INPUT_PULLUP);
   pinMode(PWR_BUTTON_PIN, INPUT_PULLUP);
   
   digitalWrite(ACT_LED_PIN, LOW);
@@ -2517,7 +2628,7 @@ void setup() {
   esp_sleep_wakeup_cause_t wakeup_reason = esp_sleep_get_wakeup_cause();
   bool isUsbWake    = (wakeup_reason == ESP_SLEEP_WAKEUP_EXT0);
   bool isTimerWake  = (wakeup_reason == ESP_SLEEP_WAKEUP_TIMER);
-  bool isButtonWake = (wakeup_reason == ESP_SLEEP_WAKEUP_EXT1);
+  bool isButtonWake = (wakeup_reason == ESP_SLEEP_WAKEUP_EXT1) && !keyWake;
   bool isPowerOn    = (wakeup_reason == ESP_SLEEP_WAKEUP_UNDEFINED);
   
   USBSerial.print("Has WiFi: ");    USBSerial.println(hasWifi       ? "YES" : "NO");
@@ -2527,10 +2638,16 @@ void setup() {
   if (isUsbWake)    USBSerial.println("USB");
   else if (isTimerWake)  USBSerial.println("TIMER");
   else if (isButtonWake) USBSerial.println("BUTTON");
+  else if (keyWake)      USBSerial.println("KEY");
   else if (isPowerOn)    USBSerial.println("POWER-ON");
   else                   USBSerial.println("UNKNOWN");
   
-  if (!fullyConfigured) {
+  if (keyWake) {
+    if (keyShortPress) openSettings();
+    // No page (no Wi-Fi, or a stuck key): the screen is unchanged, so on battery just sleep.
+    if (!settingsPageOpen && !onUsbPower()) go_to_deep_sleep();
+    
+  } else if (!fullyConfigured) {
     USBSerial.println("\n>>> SETUP REQUIRED <<<");
     
     if (!setupScreenDrawn || isPowerOn) {
@@ -2637,7 +2754,9 @@ void loop() {
     bool serialWorks      = (bool)USBSerial;
     bool usbActuallyConnected = pmuSaysConnected || serialWorks;
     
-    if (!usbActuallyConnected) {
+    if (!usbActuallyConnected && settingsPageOpen) {
+      usbDisconnectCount = 0;  // the page has its own 10 minutes
+    } else if (!usbActuallyConnected) {
       usbDisconnectCount++;
       
       USBSerial.print("⚠️  USB disconnect check ");
@@ -2676,7 +2795,15 @@ void loop() {
     logWebMemory();
   }
   if (usbDisconnectCount == 0 && webTakeRefreshRequest() && WIFI_SSID.length() > 0 && hasStravaCredentials()) {
-    updateStravaAndDisplay(true, true);
+    // On battery the QR code stays up; closeSettings() redraws anyway.
+    if (!settingsPageOpen || onUsbPower()) {
+      settingsPageOpen = false;
+      updateStravaAndDisplay(true, true);
+    }
+  }
+  
+  if (settingsPageOpen && millis() - settingsOpenedAt >= SETTINGS_PAGE_MS) {
+    closeSettings();
   }
   
   if (sleepRequested) {
@@ -2713,6 +2840,7 @@ void loop() {
     
     if (hasWifi && hasStrava) {
       USBSerial.println("Fetching fresh Strava data (forced redraw)...");
+      settingsPageOpen = false;  // the dashboard replaces the QR screen
       updateStravaAndDisplay(true, true);  // forceFetch=true, forceRedraw=true
       
       PMU.begin(Wire, AXP2101_SLAVE_ADDRESS, PMU_SDA, PMU_SCL);
@@ -2735,10 +2863,14 @@ void loop() {
     }
   }
   
-  // ── KEY BUTTON: reserved for future use ──────────────────────────────────
-  if (digitalRead(USER_BUTTON_PIN) == LOW) {
-    while (digitalRead(USER_BUTTON_PIN) == LOW) { delay(10); feedWatchdog(); }
-    // No action assigned
+  // ── KEY BUTTON: settings page ────────────────────────────────────────────
+  // A press counts only after KEY has been seen up, so a stuck pin does nothing.
+  static bool keyWasUp = false;
+  if (digitalRead(USER_BUTTON_PIN) == HIGH) {
+    keyWasUp = true;
+  } else if (keyWasUp) {
+    keyWasUp = false;
+    if (keyPressIsShort()) openSettings();
   }
   
   // LED indicator - slow blink while ready for commands
