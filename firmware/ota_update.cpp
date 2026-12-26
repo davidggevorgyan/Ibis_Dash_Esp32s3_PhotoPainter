@@ -83,17 +83,31 @@ static bool download(const String &tag, int attempt) {
   {
     WiFiClientSecure client;
     HTTPClient http;
-    if (httpGet(http, client, base + "/ibis.bin.sha256") != 200) return false;
+    int code = httpGet(http, client, base + "/ibis.bin.sha256");
+    if (code != 200) {
+      USBSerial.printf("[OTA] checksum request failed: %d\n", code);
+      return false;
+    }
     expected = http.getString().substring(0, 64);
     expected.toLowerCase();
   }
-  if (expected.length() != 64) return false;
+  if (expected.length() != 64) {
+    USBSerial.println("[OTA] checksum file is invalid");
+    return false;
+  }
 
   WiFiClientSecure client;
   HTTPClient http;
-  if (httpGet(http, client, base + "/ibis.bin") != 200) return false;
+  int code = httpGet(http, client, base + "/ibis.bin");
+  if (code != 200) {
+    USBSerial.printf("[OTA] firmware request failed: %d\n", code);
+    return false;
+  }
   int remaining = http.getSize();
-  if (remaining <= 0 || !Update.begin(remaining)) return false;
+  if (remaining <= 0 || !Update.begin(remaining)) {
+    USBSerial.printf("[OTA] cannot start update: size=%d %s\n", remaining, Update.errorString());
+    return false;
+  }
 
   mbedtls_sha256_context sha;
   mbedtls_sha256_init(&sha);
@@ -139,7 +153,11 @@ static bool download(const String &tag, int attempt) {
   prefs.putInt("attempts", attempt);
   prefs.end();
 
-  return Update.end();  // also selects the new slot
+  if (!Update.end()) {  // also selects the new slot
+    USBSerial.printf("[OTA] cannot finish update: %s\n", Update.errorString());
+    return false;
+  }
+  return true;
 }
 
 bool otaEnabled() {
