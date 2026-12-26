@@ -194,7 +194,9 @@ XPowersAXP2101 PMU;
 Preferences preferences;
 String serialInputBuffer = "";
 
-GxEPD2_7C<GxEPD2_730c_GDEP073E01, GxEPD2_730c_GDEP073E01::HEIGHT> display(
+// Quarter-height buffer to save RAM: every firstPage()/nextPage() body runs
+// four times per refresh, so it must only draw.
+GxEPD2_7C<GxEPD2_730c_GDEP073E01, GxEPD2_730c_GDEP073E01::HEIGHT / 4> display(
   GxEPD2_730c_GDEP073E01(EPD_CS, EPD_DC, EPD_RST, EPD_BUSY)
 );
 
@@ -474,6 +476,7 @@ void enterSafeMode() {
   display.firstPage();
   
   do {
+    feedWatchdog();
     display.fillScreen(GxEPD_WHITE);
     display.fillRect(0, 0, W, 100, GxEPD_RED);
     display.setFont(&fonnts_com_Maison_Neue_Bold24pt7b);
@@ -785,6 +788,7 @@ void drawSetupScreen() {
   display.firstPage();
   
   do {
+    feedWatchdog();
     display.fillScreen(GxEPD_WHITE);
     
     display.fillRect(0, 0, W, 80, GxEPD_RED);
