@@ -87,6 +87,7 @@ USBCDC USBSerial;
 #include "ota_update.h"
 
 bool otaCheckRequested = false;
+bool updateTrialRunning = false;
 
 
 // =============================================================================
@@ -378,9 +379,6 @@ bool activityMatchesSport(const String& actType) {
 void initWatchdog() {
   esp_task_wdt_init(WATCHDOG_TIMEOUT_SECONDS, true);
   esp_task_wdt_add(NULL);
-  USBSerial.print("[OK] Watchdog enabled: ");
-  USBSerial.print(WATCHDOG_TIMEOUT_SECONDS);
-  USBSerial.println("s timeout");
 }
 
 void feedWatchdog() {
@@ -1840,17 +1838,24 @@ void checkForUpdate() {
 
 void runUpdateTrial() {
   if (!otaIsOnTrial()) return;
+  updateTrialRunning = true;
   bool healthy = false;
   connectWiFi();
+  if (WiFi.status() != WL_CONNECTED) {
+    disconnectWiFi();
+    connectWiFi();
+  }
   if (WiFi.status() == WL_CONNECTED) {
     initTime();
     for (int i = 0; i < 3 && !healthy; i++) {
+      if (i > 0) delay(5000);
       feedWatchdog();
       healthy = otaReachGitHub();
     }
   }
   disconnectWiFi();
   otaFinishTrial(healthy);
+  updateTrialRunning = false;
 }
 
 // ── Change #1: forceRedraw bypasses the change-detection check ───────────────
@@ -1955,6 +1960,12 @@ void processSerialCommand(String command) {
     USBSerial.println(command);
   }
   
+  // Anything that reboots or drops Wi-Fi mid-trial could roll back a good build.
+  if (updateTrialRunning && command != "PING" && command != "OTA_STATUS") {
+    USBSerial.println("BUSY");
+    return;
+  }
+  
   if (command == "GET_CONFIG") {
     sendCurrentConfig();
   }
@@ -2049,6 +2060,7 @@ void processSerialCommand(String command) {
     otaCheckRequested = true;  // handled in loop(); connectWiFi() reads serial too
   }
   else if (command == "PING") {
+    // No reply while an update downloads: download() does not read serial.
     USBSerial.println("PONG");
     USBSerial.println("IBIS_DASH_V51");
   }
@@ -2308,6 +2320,7 @@ void go_to_deep_sleep() {
 RTC_DATA_ATTR bool setupScreenDrawn = false;
 
 void setup() {
+  initWatchdog();  // first, so an early hang in a trial build resets and rolls back
   WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0);
   
   Wire.begin(PMU_SDA, PMU_SCL);
@@ -2349,8 +2362,10 @@ void setup() {
   USBSerial.print("Configured: "); USBSerial.println(isConfigured ? "YES" : "NO");
   USBSerial.print("Boot count: "); USBSerial.println(bootCount);
   USBSerial.print("USB Composite: "); USBSerial.println(usbCompositeStarted ? "ACTIVE" : "FAILED");
+  USBSerial.print("[OK] Watchdog enabled: ");
+  USBSerial.print(WATCHDOG_TIMEOUT_SECONDS);
+  USBSerial.println("s timeout");
   
-  initWatchdog();
   runUpdateTrial();
   
   USBSerial.println("Checking factory reset...");

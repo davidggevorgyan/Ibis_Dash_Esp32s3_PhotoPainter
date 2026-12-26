@@ -21,7 +21,10 @@ extern "C" bool verifyRollbackLater() { return true; }
 
 static const char *LATEST_URL = "https://api.github.com/repos/" OTA_REPO "/releases/latest";
 static int bootState = -1;
+static const unsigned long DOWNLOAD_LIMIT_MS = 5UL * 60 * 1000;
 
+// Cached: keeps reporting the state seen at boot, even after the trial marks the
+// app valid. The on-device test relies on that.
 static int readBootState() {
   if (bootState < 0) {
     esp_ota_img_states_t state = ESP_OTA_IMG_UNDEFINED;
@@ -73,7 +76,7 @@ static bool fetchLatestTag(String &tag) {
   return tag.length() > 0;
 }
 
-static bool download(const String &tag) {
+static bool download(const String &tag, int attempt) {
   const String base = "https://github.com/" OTA_REPO "/releases/download/" + tag;
 
   String expected;
@@ -98,8 +101,10 @@ static bool download(const String &tag) {
 
   static uint8_t buffer[4096];
   WiFiClient *stream = http.getStreamPtr();  // null if the connection already dropped
-  unsigned long lastData = millis();
-  while (stream && remaining > 0) {
+  const unsigned long started = millis();
+  unsigned long lastData = started;
+  // The overall limit stops a trickle from feeding the watchdog forever.
+  while (stream && remaining > 0 && millis() - started < DOWNLOAD_LIMIT_MS) {
     esp_task_wdt_reset();
     int available = stream->available();
     if (available <= 0) {
@@ -126,6 +131,14 @@ static bool download(const String &tag) {
     Update.abort();
     return false;
   }
+
+  // Counted before the boot slot switches, so a power cut in between still counts.
+  Preferences prefs;
+  prefs.begin("ota", false);
+  prefs.putString("tag", tag);
+  prefs.putInt("attempts", attempt);
+  prefs.end();
+
   return Update.end();  // also selects the new slot
 }
 
@@ -148,12 +161,17 @@ void otaFinishTrial(bool healthy) {
     USBSerial.println("[OTA] trial failed, rolling back");
     delay(200);
     esp_ota_mark_app_invalid_rollback_and_reboot();
+    // Only returns if there is no other valid app to boot.
+    USBSerial.println("[OTA] rollback not possible, keeping this version");
+    esp_ota_mark_app_valid_cancel_rollback();
     return;
   }
   esp_ota_mark_app_valid_cancel_rollback();
   Preferences prefs;
   prefs.begin("ota", false);
-  prefs.clear();
+  // A release whose binary reports an older version keeps its attempt count,
+  // otherwise it would be reinstalled forever.
+  if (!isNewer(prefs.getString("tag", "").c_str(), FIRMWARE_VERSION)) prefs.clear();
   prefs.end();
   USBSerial.println("[OTA] new version confirmed");
 }
@@ -174,16 +192,10 @@ void otaCheck(bool onUsb, int batteryPercent) {
   }
 
   USBSerial.println("[OTA] installing " + tag);
-  if (!download(tag)) {
+  if (!download(tag, tried == tag ? attempts + 1 : 1)) {
     USBSerial.println("[OTA] install failed");
     return;
   }
-
-  // Counted before the restart so a crash during the trial still counts.
-  prefs.begin("ota", false);
-  prefs.putString("tag", tag);
-  prefs.putInt("attempts", tried == tag ? attempts + 1 : 1);
-  prefs.end();
 
   delay(500);
   ESP.restart();
