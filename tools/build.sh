@@ -5,6 +5,7 @@ source "$(dirname "$0")/env.sh"
 OUT="$ROOT/build"
 SKETCH="$OUT/IBIS_V40"   # Arduino needs the folder name to match the .ino
 rm -rf "$SKETCH" "$OUT/out"
+rm -f "$OUT/ibis.bin" "$OUT/ibis.bin.sha256"   # a failed build must not leave a flashable image
 mkdir -p "$SKETCH" "$OUT/out"
 cp -R "$ROOT/firmware/." "$SKETCH/"
 

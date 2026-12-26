@@ -142,7 +142,7 @@ curl -fsSL "https://github.com/arduino/arduino-cli/releases/download/v1.6.1/ardu
 "$CLI" core update-index --additional-urls "$CORE_URL"
 "$CLI" core install esp32:esp32@2.0.17 --additional-urls "$CORE_URL"
 "$CLI" lib update-index
-"$CLI" lib install "GxEPD2@1.6.9" "Adafruit GFX Library@1.12.6" "Adafruit BusIO@1.17.4" "ArduinoJson@6.21.6" "XPowersLib@0.3.3"
+"$CLI" lib install "GxEPD2@1.6.9" "Adafruit GFX Library@1.12.6" "Adafruit BusIO@1.17.4" "ArduinoJson@7.4.3" "XPowersLib@0.3.3"
 
 # The esptool bundled with core 2.0.17 is Intel-only on macOS.
 if [ "$(uname -s)" = Darwin ]; then
@@ -601,9 +601,9 @@ static bool fetchLatestTag(String &tag) {
     USBSerial.printf("[OTA] release check failed: %d\n", code);
     return false;
   }
-  StaticJsonDocument<32> filter;
+  JsonDocument filter;
   filter["tag_name"] = true;
-  StaticJsonDocument<256> doc;
+  JsonDocument doc;
   if (deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter))) return false;
   tag = doc["tag_name"] | "";
   return tag.length() > 0;
