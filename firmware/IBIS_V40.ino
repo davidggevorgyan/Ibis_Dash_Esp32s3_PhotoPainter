@@ -85,6 +85,7 @@ USBCDC USBSerial;
 // Include the ibis logo data (place ibis_logos.h in same folder as this .ino)
 #include "ibis_logos.h"
 #include "ota_update.h"
+#include "settings_store.h"
 
 bool otaCheckRequested = false;
 bool updateTrialRunning = false;
@@ -312,26 +313,18 @@ std::vector<Point> decodePolyline(String encoded) {
 void loadConfiguration() {
   USBSerial.println("=== Loading Configuration from NVS ===");
   
-  preferences.begin("config", true);  // Read-only
-  
-  // Load WiFi credentials
-  WIFI_SSID = preferences.getString("ssid", "");
-  WIFI_PASS = preferences.getString("password", "");
-  
-  // Load Strava API credentials
-  CLIENT_ID = preferences.getString("clientID", "");
-  CLIENT_SECRET = preferences.getString("clientSecret", "");
-  REFRESH_TOKEN = preferences.getString("refreshToken", "");
-  
-  // Load user settings
-  USER_NAME = preferences.getString("name", "");
-  SPORT_TYPE = preferences.getString("sport", "Run");
-  CUSTOM_TITLE = preferences.getString("title", "");
-  YEARLY_GOAL = preferences.getFloat("goal", 1000.0);
-  REFRESH_HOURS = preferences.getInt("refreshHours", 12);
-  TRACK_PERIOD = preferences.getInt("trackPeriod", TRACK_YEARLY);
-  
-  preferences.end();
+  Settings s = settingsLoad();
+  WIFI_SSID = s.ssid;
+  WIFI_PASS = s.wifiPassword;
+  CLIENT_ID = s.clientId;
+  CLIENT_SECRET = s.clientSecret;
+  REFRESH_TOKEN = s.refreshToken;
+  USER_NAME = s.name;
+  SPORT_TYPE = s.sport;
+  CUSTOM_TITLE = s.title;
+  YEARLY_GOAL = s.goal;
+  REFRESH_HOURS = s.refreshHours;
+  TRACK_PERIOD = s.trackPeriod;
   
   // Determine if board is configured (has WiFi credentials)
   isConfigured = (WIFI_SSID.length() > 0);
@@ -1957,7 +1950,11 @@ void processSerialCommand(String command) {
   USBSerial.print("CMD[");
   USBSerial.print(command.length());
   USBSerial.print("]: ");
-  if (command.length() > 50) {
+  // Settings data, even a garbled line of it, can hold secrets: never echo it.
+  bool hasData = command.indexOf('{') >= 0 || command.indexOf('"') >= 0;
+  if (hasData) {
+    USBSerial.println(command.startsWith("SET_CONFIG:") ? "SET_CONFIG" : "(data)");
+  } else if (command.length() > 50) {
     USBSerial.print(command.substring(0, 50));
     USBSerial.println("...");
   } else {
@@ -2070,7 +2067,7 @@ void processSerialCommand(String command) {
   }
   else if (command.length() > 0) {
     USBSerial.print("Unknown command: ");
-    USBSerial.println(command);
+    USBSerial.println(hasData ? String("(data)") : command);
     USBSerial.println("ERROR");
   }
 }
@@ -2078,27 +2075,26 @@ void processSerialCommand(String command) {
 void sendCurrentConfig() {
   USBSerial.println("Sending configuration...");
   
-  preferences.begin("config", true);
+  Settings s = settingsLoad();
   
   DynamicJsonDocument doc(2048);
   
-  doc["ssid"]          = preferences.getString("ssid", "");
-  doc["password"]      = preferences.getString("password", "");
-  doc["name"]          = preferences.getString("name", "");
-  doc["sport"]         = preferences.getString("sport", "Run");
-  doc["goal"]          = preferences.getFloat("goal", 1000.0);
-  doc["clientID"]      = preferences.getString("clientID", "");
-  doc["clientSecret"]  = preferences.getString("clientSecret", "");
-  doc["refreshToken"]  = preferences.getString("refreshToken", "");
-  doc["refreshHours"]  = preferences.getInt("refreshHours", 12);
-  doc["trackPeriod"]   = preferences.getInt("trackPeriod", TRACK_YEARLY);
-  doc["title"]         = preferences.getString("title", "");
-  doc["configured"]    = (preferences.getString("ssid", "").length() > 0);
-  doc["hasStrava"]     = (preferences.getString("clientID", "").length() > 0);
+  // Secrets are write-only: report only whether each one is set.
+  doc["ssid"]          = s.ssid;
+  doc["passwordSet"]   = s.wifiPassword.length() > 0;
+  doc["name"]          = s.name;
+  doc["sport"]         = s.sport;
+  doc["goal"]          = s.goal;
+  doc["clientID"]      = s.clientId;
+  doc["clientSecretSet"] = s.clientSecret.length() > 0;
+  doc["refreshTokenSet"] = s.refreshToken.length() > 0;
+  doc["refreshHours"]  = s.refreshHours;
+  doc["trackPeriod"]   = s.trackPeriod;
+  doc["title"]         = s.title;
+  doc["configured"]    = s.ssid.length() > 0;
+  doc["hasStrava"]     = s.clientId.length() > 0;
   doc["firmwareVersion"] = "5.1";
   doc["usbIdentity"]   = "Ibis Dash";
-  
-  preferences.end();
   
   String output;
   serializeJson(doc, output);
@@ -2123,21 +2119,25 @@ void saveConfigFromSerial(String jsonStr) {
   
   USBSerial.println("JSON parsed OK, saving to NVS...");
   
-  preferences.begin("config", false);
+  Settings s = settingsLoad();
   
-  if (doc.containsKey("ssid"))          { preferences.putString("ssid",          doc["ssid"].as<String>());          USBSerial.println("  - ssid saved"); }
-  if (doc.containsKey("password"))      { preferences.putString("password",      doc["password"].as<String>());      USBSerial.println("  - password saved"); }
-  if (doc.containsKey("name"))          { preferences.putString("name",          doc["name"].as<String>()); }
-  if (doc.containsKey("sport"))         { preferences.putString("sport",         doc["sport"].as<String>()); }
-  if (doc.containsKey("goal"))          { preferences.putFloat ("goal",          doc["goal"].as<float>()); }
-  if (doc.containsKey("clientID"))      { preferences.putString("clientID",      doc["clientID"].as<String>());      USBSerial.println("  - clientID saved"); }
-  if (doc.containsKey("clientSecret"))  { preferences.putString("clientSecret",  doc["clientSecret"].as<String>());  USBSerial.println("  - clientSecret saved"); }
-  if (doc.containsKey("refreshToken"))  { preferences.putString("refreshToken",  doc["refreshToken"].as<String>());  USBSerial.println("  - refreshToken saved"); }
-  if (doc.containsKey("refreshHours"))  { preferences.putInt   ("refreshHours",  doc["refreshHours"].as<int>()); }
-  if (doc.containsKey("trackPeriod"))   { preferences.putInt   ("trackPeriod",   doc["trackPeriod"].as<int>()); }
-  if (doc.containsKey("title"))         { preferences.putString("title",         doc["title"].as<String>()); }
+  if (doc.containsKey("ssid"))          s.ssid         = doc["ssid"].as<String>();
+  if (doc.containsKey("password"))      s.wifiPassword = doc["password"] | "";  // null counts as blank
+  if (doc.containsKey("name"))          s.name         = doc["name"].as<String>();
+  if (doc.containsKey("sport"))         s.sport        = doc["sport"].as<String>();
+  if (doc.containsKey("goal"))          s.goal         = doc["goal"].as<float>();
+  if (doc.containsKey("clientID"))      s.clientId     = doc["clientID"].as<String>();
+  if (doc.containsKey("clientSecret"))  s.clientSecret = doc["clientSecret"] | "";
+  if (doc.containsKey("refreshToken"))  s.refreshToken = doc["refreshToken"] | "";
+  if (doc.containsKey("refreshHours"))  s.refreshHours = doc["refreshHours"].as<int>();
+  if (doc.containsKey("trackPeriod"))   s.trackPeriod  = doc["trackPeriod"].as<int>();
+  if (doc.containsKey("title"))         s.title        = doc["title"].as<String>();
   
-  preferences.end();
+  String problem = settingsSave(s);
+  if (problem.length() > 0) {
+    USBSerial.println("ERROR: " + problem);
+    return;
+  }
   
   loadConfiguration();
   
@@ -2268,10 +2268,9 @@ void go_to_deep_sleep() {
     return;
   }
   
-  preferences.begin("config", true);
-  REFRESH_HOURS = preferences.getInt("refreshHours", 12);
-  bool hasConfig = (preferences.getString("ssid", "").length() > 0);
-  preferences.end();
+  Settings s = settingsLoad();
+  REFRESH_HOURS = s.refreshHours;
+  bool hasConfig = s.ssid.length() > 0;
   
   uint64_t sleepDuration;
   if (!hasConfig) {

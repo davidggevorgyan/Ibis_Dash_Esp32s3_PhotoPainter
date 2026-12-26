@@ -1,0 +1,64 @@
+#include "settings_store.h"
+#include <Preferences.h>
+#include "settings_logic.h"
+
+static String merged(const String &saved, const String &incoming) {
+  return keepOrReplace(saved.c_str(), incoming.c_str()).c_str();
+}
+
+// putString returns 0 both on failure and for an empty value.
+static bool put(Preferences &prefs, const char *key, const String &value) {
+  return prefs.putString(key, value) == value.length();
+}
+
+Settings settingsLoad() {
+  Preferences prefs;
+  prefs.begin("config", true);
+  Settings s;
+  s.ssid         = prefs.getString("ssid", "");
+  s.wifiPassword = prefs.getString("password", "");
+  s.clientId     = prefs.getString("clientID", "");
+  s.clientSecret = prefs.getString("clientSecret", "");
+  s.refreshToken = prefs.getString("refreshToken", "");
+  s.name         = prefs.getString("name", "");
+  s.sport        = prefs.getString("sport", "Run");
+  s.title        = prefs.getString("title", "");
+  s.goal         = prefs.getFloat("goal", 1000.0);
+  s.refreshHours = prefs.getInt("refreshHours", 12);
+  s.trackPeriod  = prefs.getInt("trackPeriod", 0);
+  prefs.end();
+  return s;
+}
+
+String settingsSave(const Settings &incoming) {
+  if (!validSport(incoming.sport.c_str())) return "Sport must be Run, Ride, Swim, Hike or Walk";
+  if (!validNumbers(incoming.goal, incoming.refreshHours, incoming.trackPeriod)) {
+    return "Goal must be 1-100000, refresh 1-168 hours, period 0-2";
+  }
+
+  Settings saved = settingsLoad();
+  Preferences prefs;
+  if (!prefs.begin("config", false)) return "Could not open settings storage";
+  bool ok = put(prefs, "ssid", incoming.ssid);
+  ok &= put(prefs, "password", merged(saved.wifiPassword, incoming.wifiPassword));
+  ok &= put(prefs, "clientID", incoming.clientId);
+  ok &= put(prefs, "clientSecret", merged(saved.clientSecret, incoming.clientSecret));
+  ok &= put(prefs, "refreshToken", merged(saved.refreshToken, incoming.refreshToken));
+  ok &= put(prefs, "name", incoming.name);
+  ok &= put(prefs, "sport", incoming.sport);
+  ok &= put(prefs, "title", incoming.title);
+  ok &= prefs.putFloat("goal", incoming.goal) > 0;
+  ok &= prefs.putInt("refreshHours", incoming.refreshHours) > 0;
+  ok &= prefs.putInt("trackPeriod", incoming.trackPeriod) > 0;
+  prefs.end();
+  return ok ? "" : "Could not write settings";
+}
+
+void settingsForgetSecrets() {
+  Preferences prefs;
+  if (!prefs.begin("config", false)) return;
+  prefs.remove("password");
+  prefs.remove("clientSecret");
+  prefs.remove("refreshToken");
+  prefs.end();
+}

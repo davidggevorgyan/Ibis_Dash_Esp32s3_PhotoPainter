@@ -210,6 +210,8 @@ class IbisSetupWizard:
         self.client_id_var = tk.StringVar()
         self.client_secret_var = tk.StringVar()
         self.refresh_token_var = tk.StringVar()
+        # Secrets the board already holds; it never sends their values back
+        self.saved_secrets = set()
         self.name_var = tk.StringVar()
         self.sport_var = tk.StringVar(value="Run")
         self.period_var = tk.StringVar(value="Yearly")
@@ -438,6 +440,7 @@ class IbisSetupWizard:
                       fg=COLOR_TEXT_DIM, selectcolor=COLOR_BG, activebackground=COLOR_CARD,
                       command=lambda: self.pw_entry.config(show='' if self.show_pw.get() else '\u2022')
                       ).pack(side=tk.LEFT, padx=10)
+        self.add_saved_label(row2, 'password')
         
         tk.Label(content, 
                 text="*WiFi only connects briefly to fetch Strava stats at each refresh interval.",
@@ -486,6 +489,7 @@ class IbisSetupWizard:
                 font=('Segoe UI', 11), width=13, anchor='w').pack(side=tk.LEFT)
         tk.Entry(row2, textvariable=self.client_secret_var, width=30,
                 font=('Segoe UI', 11), show='\u2022').pack(side=tk.LEFT)
+        self.add_saved_label(row2, 'clientSecret')
         
         token_section = tk.Frame(content, bg=COLOR_CARD)
         token_section.pack(pady=(15, 0))
@@ -495,8 +499,9 @@ class IbisSetupWizard:
                  relief=tk.FLAT, padx=25, pady=10, cursor='hand2', highlightthickness=0).pack()
         
         # Checkmark right under the button
-        if self.refresh_token_var.get():
-            tk.Label(token_section, text="\u2713 The Ibis has Strava access!", bg=COLOR_CARD,
+        if self.has_secret('refreshToken', self.refresh_token_var):
+            saved = "" if self.refresh_token_var.get() else " (saved)"
+            tk.Label(token_section, text=f"\u2713 The Ibis has Strava access!{saved}", bg=COLOR_CARD,
                     fg=COLOR_SUCCESS, font=('Segoe UI', 11, 'bold')).pack(pady=(8, 0))
     
     # ==================== STEP 4: PERSONALIZE ====================
@@ -831,6 +836,21 @@ class IbisSetupWizard:
             return random.choice(FUNNY_MESSAGES[category])
         return "Ibis is doing ibis things..."
     
+    # ==================== SAVED SECRETS ====================
+    def has_secret(self, key, var):
+        return bool(var.get().strip()) or key in self.saved_secrets
+    
+    def add_saved_label(self, row, key):
+        if key in self.saved_secrets:
+            tk.Label(row, text="(saved)", bg=COLOR_CARD, fg=COLOR_SUCCESS,
+                    font=('Segoe UI', 10)).pack(side=tk.LEFT, padx=5)
+    
+    def save_error(self, response, default):
+        for line in (response or "").splitlines():
+            if line.startswith("ERROR: "):
+                return line[len("ERROR: "):]
+        return default
+    
     # ==================== SERIAL COMMUNICATION ====================
     def scan_ports(self):
         ports = [f"{p.device} - {p.description}" for p in serial.tools.list_ports.comports()]
@@ -899,6 +919,11 @@ class IbisSetupWizard:
             if start >= 0 and end > start:
                 c = json.loads(response[start:end])
                 
+                # Current firmware sends only these flags, so the secret entries
+                # load blank. Older firmware still sends the values.
+                self.saved_secrets = {key for key in ('password', 'clientSecret', 'refreshToken')
+                                      if c.get(f'{key}Set')}
+                
                 if c.get('ssid'):
                     self.ssid_var.set(c.get('ssid', ''))
                     self.password_var.set(c.get('password', ''))
@@ -908,7 +933,8 @@ class IbisSetupWizard:
                     self.client_id_var.set(c.get('clientID', ''))
                     self.client_secret_var.set(c.get('clientSecret', ''))
                     self.refresh_token_var.set(c.get('refreshToken', ''))
-                    if c.get('clientID') and c.get('clientSecret') and c.get('refreshToken'):
+                    if (self.has_secret('clientSecret', self.client_secret_var)
+                            and self.has_secret('refreshToken', self.refresh_token_var)):
                         self.strava_complete = True
                 
                 self.name_var.set(c.get('name', ''))
@@ -935,6 +961,7 @@ class IbisSetupWizard:
         self.connected = False
         self.wifi_complete = False
         self.strava_complete = False
+        self.saved_secrets = set()
         self.update_connect_ui()
         self.update_step_indicator()
     
@@ -982,7 +1009,8 @@ class IbisSetupWizard:
                     
                     if self.serial_conn.in_waiting > 0:
                         response += self.serial_conn.read(self.serial_conn.in_waiting).decode('utf-8', errors='ignore')
-                        if wait_for and wait_for in response:
+                        if wait_for and (wait_for in response or
+                                         (wait_for == "SUCCESS" and "ERROR" in response)):
                             time.sleep(0.3)
                             if self.serial_conn.in_waiting > 0:
                                 response += self.serial_conn.read(self.serial_conn.in_waiting).decode('utf-8', errors='ignore')
@@ -1067,6 +1095,7 @@ class IbisSetupWizard:
             self.client_id_var.set('')
             self.client_secret_var.set('')
             self.refresh_token_var.set('')
+            self.saved_secrets = set()
             self.sport_var.set('Run')
             self.goal_var.set('1000')
             self.period_var.set('Yearly')
@@ -1109,7 +1138,7 @@ class IbisSetupWizard:
         
         if not response or "SUCCESS" not in response:
             self.hide_loading()
-            self.show_popup(f"{F} Error", "Failed to save configuration.", popup_type="error")
+            self.show_popup(f"{F} Error", self.save_error(response, "Failed to save configuration."), popup_type="error")
             return
         
         self.update_loading(self.get_funny_message('test_wifi'))
@@ -1135,8 +1164,8 @@ class IbisSetupWizard:
     
     def save_strava(self):
         has_strava = bool(self.client_id_var.get().strip() and 
-                         self.client_secret_var.get().strip() and 
-                         self.refresh_token_var.get().strip())
+                         self.has_secret('clientSecret', self.client_secret_var) and 
+                         self.has_secret('refreshToken', self.refresh_token_var))
         
         if not has_strava:
             if self.show_popup(f"{F} Skip Strava?", 
@@ -1171,7 +1200,9 @@ class IbisSetupWizard:
         self.hide_loading()
         
         if not response or "SUCCESS" not in response:
-            if response and ("Configuration saved" in response or "saved" in response.lower() or "OK" in response):
+            if response and "ERROR" in response:
+                self.show_popup(f"{F} Save Error", self.save_error(response, "Failed to save configuration."), popup_type="error")
+            elif response and ("Configuration saved" in response or "saved" in response.lower() or "OK" in response):
                 self.strava_complete = True
                 self.update_step_indicator()
                 self.show_popup(f"{F} Strava Saved", 
@@ -1194,8 +1225,8 @@ class IbisSetupWizard:
     def finish_setup(self):
         has_wifi = bool(self.ssid_var.get().strip())
         has_strava = bool(self.client_id_var.get().strip() and 
-                         self.client_secret_var.get().strip() and 
-                         self.refresh_token_var.get().strip())
+                         self.has_secret('clientSecret', self.client_secret_var) and 
+                         self.has_secret('refreshToken', self.refresh_token_var))
         
         if not has_wifi or not has_strava:
             missing = []
@@ -1241,10 +1272,9 @@ class IbisSetupWizard:
         
         if not response or "SUCCESS" not in response:
             self.hide_loading()
-            self.show_popup(f"{F} Error {F}", "Failed to save configuration.", popup_type="error")
+            self.show_popup(f"{F} Error {F}", self.save_error(response, "Failed to save configuration."), popup_type="error")
             return
         
-        has_strava = bool(config['clientID'] and config['clientSecret'] and config['refreshToken'])
         has_wifi = bool(config['ssid'])
         
         if has_strava and has_wifi:
@@ -1283,7 +1313,10 @@ class IbisSetupWizard:
         sec = self.client_secret_var.get().strip()
         
         if not cid or not sec:
-            self.show_popup(f"{F} Missing Info", "Enter Client ID and Secret first!", popup_type="warning")
+            message = "Enter Client ID and Secret first!"
+            if not sec and 'clientSecret' in self.saved_secrets:
+                message = "The saved Client Secret stays on the board.\nType it again to reconnect Strava."
+            self.show_popup(f"{F} Missing Info", message, popup_type="warning")
             return
         
         self.token_status_var.set(f"{F} Opening browser...")
