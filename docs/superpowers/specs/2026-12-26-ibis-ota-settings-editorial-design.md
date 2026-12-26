@@ -123,7 +123,7 @@ The header has no separate date or time.
 
 ## Strava totals
 
-Today an error part-way through can show partial totals, and fetching stops after 10 pages of 30. The frame will read every page. If any page fails, it keeps the last complete totals, which are stored in NVS so they survive sleep.
+Today an error part-way through can show partial totals, and fetching stops after 10 pages of 30. The frame will read every page and retry a page that fails. If it still fails, it keeps the last complete totals, which are stored in NVS so they survive sleep.
 
 ## Code structure
 

@@ -302,7 +302,19 @@ bool wifiTryAndSave(const String &ssid, const String &password);  // false leave
 
 ---
 
-### Task 8: Verify, document and release
+### Task 8: Rename to Stravaframe
+
+The name is **Stravaframe** (`stravaframe` in URLs and file names). "Ibis" stays only in the README credit and in the original copyright line in `LICENSE`, which MIT requires.
+
+- [ ] **Step 1:** Rename files: `firmware/IBIS_V40.ino` (and its sketch folder if Arduino needs it), `ibis_fonts.h`, `ibis_logos.h`, `app/Ibis.py`, `app/icoon_ibis.ico`. Delete `app/Ibis.exe` (it can't be rebuilt here).
+- [ ] **Step 2:** Rename identifiers, screen text, serial and USB names (change `app/Ibis.py` and the firmware together), and the address to `stravaframe.local` (mDNS, Host check, QR screen, tests). Remove the ibis bird artwork from the screen. Keep the NVS namespaces (`config`, `auth`, `ota`) so saved settings survive.
+- [ ] **Step 3:** Build output becomes `stravaframe.bin`; update `tools/`, `release.yml` and the OTA URL. Release v1.1.0 also uploads copies named `ibis.bin` and `ibis.bin.sha256`, so frames on older firmware can still update.
+- [ ] **Step 4:** Rename the GitHub repo to `Stravaframe` (ask first). GitHub redirects the old address; confirm the frame's OTA check follows it.
+- [ ] **Step 5:** `tests/run.sh`, build, flash, check `http://stravaframe.local` and that settings survived. Commit `refactor: rename to Stravaframe`.
+
+---
+
+### Task 9: Verify, document and release
 
 - [ ] **Step 1:** Scripted check of every GET route and USB reply for the real secret values (the script reads them from a local file the user fills in and deletes; it prints only pass or fail).
 - [ ] **Step 2:** Confirm settings survived, a Strava fetch and an OTA check work with the server running, and sleep and wake behave as before.
