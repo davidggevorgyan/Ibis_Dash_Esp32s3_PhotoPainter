@@ -57,6 +57,12 @@ static int httpGet(HTTPClient &http, WiFiClientSecure &client, const String &url
   esp_task_wdt_reset();
   int code = http.GET();
   esp_task_wdt_reset();
+  if (code < 0) {
+    char reason[100] = "";
+    int tls = client.lastError(reason, sizeof(reason));
+    USBSerial.printf("[OTA] request error %d, TLS %d %s, free heap %u, largest block %u\n", code, tls,
+                     reason, ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+  }
   return code;
 }
 
