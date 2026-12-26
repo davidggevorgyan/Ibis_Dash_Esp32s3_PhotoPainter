@@ -51,6 +51,7 @@
 
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
 #include <time.h>
 #include <SPI.h>
@@ -85,6 +86,7 @@ USBCDC USBSerial;
 // Include the ibis logo data (place ibis_logos.h in same folder as this .ino)
 #include "ibis_logos.h"
 #include "ota_update.h"
+#include "settings_logic.h"
 #include "settings_store.h"
 #include "display.h"
 #include "qr_screen.h"
@@ -420,6 +422,7 @@ bool checkFactoryReset() {
         preferences.begin("config", false);
         preferences.clear();
         preferences.end();
+        authForget();
         
         nvs_flash_erase();
         nvs_flash_init();
@@ -984,6 +987,15 @@ void initTime() {
 // SECTION 15: STRAVA API FUNCTIONS
 // =============================================================================
 
+// Verifies the server certificate. The client must outlive the HTTPClient.
+bool beginStrava(HTTPClient &http, WiFiClientSecure &client, const String &url) {
+  client.setCACertBundle(otaCaBundle());
+  client.setHandshakeTimeout(20);
+  http.setConnectTimeout(10000);
+  http.setTimeout(15000);
+  return http.begin(client, url);
+}
+
 bool refreshAccessToken() {
   if (!hasStravaCredentials()) {
     USBSerial.println("No Strava credentials - skipping token refresh");
@@ -1001,15 +1013,17 @@ bool refreshAccessToken() {
   USBSerial.println("Refreshing Strava access token...");
   feedWatchdog();
   
+  WiFiClientSecure client;
   HTTPClient http;
-  String url = "https://www.strava.com/oauth/token";
-  url += "?client_id=" + CLIENT_ID;
-  url += "&client_secret=" + CLIENT_SECRET;
-  url += "&refresh_token=" + REFRESH_TOKEN;
-  url += "&grant_type=refresh_token";
-  
-  http.begin(url);
-  int code = http.POST("");
+  int code = -1;
+  if (beginStrava(http, client, "https://www.strava.com/oauth/token")) {
+    http.addHeader("Content-Type", "application/x-www-form-urlencoded");
+    const String body = String("grant_type=refresh_token&client_id=") + urlEncode(CLIENT_ID.c_str()).c_str() +
+                        "&client_secret=" + urlEncode(CLIENT_SECRET.c_str()).c_str() +
+                        "&refresh_token=" + urlEncode(REFRESH_TOKEN.c_str()).c_str();
+    code = http.POST(body);
+    feedWatchdog();
+  }
   
   if (code == 200) {
     JsonDocument doc;
@@ -1154,15 +1168,17 @@ void fetchStravaData() {
   while (true) {
     feedWatchdog();
     
+    WiFiClientSecure client;
     HTTPClient http;
     String req = "https://www.strava.com/api/v3/athlete/activities?";
     req += "after=" + String(afterTS) + "&before=" + String(beforeTS);
     req += "&per_page=30&page=" + String(page);
     
-    http.begin(req);
+    if (!beginStrava(http, client, req)) break;
     http.addHeader("Authorization", "Bearer " + accessToken);
     
     int code = http.GET();
+    feedWatchdog();
     
     if (code != 200) {
       USBSerial.print("API error: ");
@@ -2219,10 +2235,11 @@ void showCodeScreen() {
   String fallback = "";
   if (WiFi.status() == WL_CONNECTED) {
     url = "http://" + WiFi.localIP().toString();
-    fallback = "or " + url;
+    fallback = url;
   }
   String last = authHasPassword() ? String("Password is set") : "Code: " + authNewSetupCode();
-  qrScreenShow(url, "http://ibis.local", fallback, last);
+  // The text column fits "http://255.255.255.255" only without the "or".
+  qrScreenShow(url, fallback.length() > 0 ? "http://ibis.local or" : "http://ibis.local", fallback, last);
   epd_wait_busy();
   
   // The dashboard is no longer on screen, so the next update must draw it.
@@ -2235,6 +2252,7 @@ void wipeConfig() {
   preferences.begin("config", false);
   preferences.clear();
   preferences.end();
+  authForget();
   
   WIFI_SSID = "";
   WIFI_PASS = "";
@@ -2657,7 +2675,7 @@ void loop() {
     checkForUpdate();
     logWebMemory();
   }
-  if (webTakeRefreshRequest() && WIFI_SSID.length() > 0 && hasStravaCredentials()) {
+  if (usbDisconnectCount == 0 && webTakeRefreshRequest() && WIFI_SSID.length() > 0 && hasStravaCredentials()) {
     updateStravaAndDisplay(true, true);
   }
   

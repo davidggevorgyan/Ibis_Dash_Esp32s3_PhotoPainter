@@ -32,6 +32,32 @@ inline std::string extractStravaCode(const std::string &pasted) {
   return s;
 }
 
+inline std::string trimmed(const std::string &s) {
+  size_t first = s.find_first_not_of(" \t\r\n");
+  if (first == std::string::npos) return "";
+  return s.substr(first, s.find_last_not_of(" \t\r\n") - first + 1);
+}
+
+inline bool isNumber(const std::string &s) {
+  for (char c : s) {
+    if (!std::isdigit((unsigned char)c)) return false;
+  }
+  return !s.empty();
+}
+
+inline bool isAlphanumeric(const std::string &s) {
+  for (char c : s) {
+    if (!std::isalnum((unsigned char)c)) return false;
+  }
+  return !s.empty();
+}
+
+// Trimmed Strava fields. Blank is allowed: not set yet, or keep the saved secret.
+inline bool validCredentials(const std::string &id, const std::string &secret, const std::string &token) {
+  return (id.empty() || isNumber(id)) && (secret.empty() || isAlphanumeric(secret)) &&
+         (token.empty() || isAlphanumeric(token));
+}
+
 inline bool validSport(const std::string &s) {
   return s == "Run" || s == "Ride" || s == "Swim" || s == "Hike" || s == "Walk";
 }

@@ -23,6 +23,14 @@ int main() {
   assert(extractStravaCode("http://localhost/?code=ab%26cd") == "");
   assert(extractStravaCode("") == "");
 
+  assert(trimmed(" \tab c\r\n") == "ab c");
+  assert(trimmed("  ") == "");
+  assert(validCredentials("12345", "abc123", "DEF456"));
+  assert(validCredentials("", "", ""));
+  assert(!validCredentials("12a45", "", ""));
+  assert(!validCredentials("12345", "ab&c", ""));
+  assert(!validCredentials("12345", "", "ab c"));
+
   assert(validSport("Run") && validSport("Walk") && !validSport("run"));
   assert(validNumbers(1000, 12, 0));
   assert(!validNumbers(0, 12, 0));

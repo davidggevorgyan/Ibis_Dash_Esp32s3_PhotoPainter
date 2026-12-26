@@ -12,7 +12,10 @@ static const size_t HASH_SIZE = 32;
 static const unsigned ITERATIONS = 10000;
 static const unsigned long SESSION_IDLE_MS = 30UL * 60 * 1000;
 
+static const unsigned long SETUP_CODE_MS = 10UL * 60 * 1000;
+
 static char setupCode[7] = "";
+static unsigned long setupCodeMadeAt = 0;
 static char session[33] = "";
 static unsigned long sessionSeen = 0;
 static int failures = 0;
@@ -89,11 +92,13 @@ bool authCheckPassword(const String &password) {
 
 String authNewSetupCode() {
   snprintf(setupCode, sizeof(setupCode), "%06u", (unsigned)(esp_random() % 1000000));
+  setupCodeMadeAt = millis();
   return setupCode;
 }
 
 bool authCheckSetupCode(const String &code) {
   if (authLockedFor() > 0) return false;
+  if (millis() - setupCodeMadeAt >= SETUP_CODE_MS) setupCode[0] = '\0';
   bool ok = setupCode[0] != '\0' && code.length() == 6 && constantTimeEquals(code.c_str(), setupCode, 6);
   countTry(ok);
   if (ok) setupCode[0] = '\0';

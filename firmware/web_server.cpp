@@ -107,6 +107,10 @@ static bool running = false;
 static bool routesAdded = false;
 static bool refreshPending = false;
 static unsigned long refreshAskedAt = 0;
+// After the client ID changes: the refresh token and client it replaced. No redraw
+// until the token changes or the old client ID is put back.
+static String staleToken;
+static String staleClientId;
 
 static void reply(int code, const JsonDocument &doc) {
   String out;
@@ -175,7 +179,7 @@ static void postSetup() {
   if (lockedOut()) return;
   const String password = server.arg("password");
   if (!passwordOk(password.c_str())) return fail(400, "The password needs 8 to 64 characters");
-  if (!authCheckSetupCode(server.arg("code"))) return fail(401, "Wrong code");
+  if (!authCheckSetupCode(server.arg("code"))) return fail(401, "Wrong or expired code");
   if (!authSetPassword(password)) return fail(500, "Could not save the password");
   startSession();
 }
@@ -213,7 +217,9 @@ static void getSettings() {
 
 static void savedFromPage(bool credentialsChanged) {
   applySavedSettings(credentialsChanged);
-  refreshPending = true;
+  const Settings now = settingsLoad();
+  if (now.refreshToken != staleToken || now.clientId == staleClientId) staleToken = "";
+  refreshPending = staleToken.length() == 0;
   refreshAskedAt = millis();
 }
 
@@ -226,11 +232,15 @@ static void postSettings() {
   if (server.hasArg("goal")) s.goal = server.arg("goal").toFloat();
   if (server.hasArg("refreshHours")) s.refreshHours = server.arg("refreshHours").toInt();
   if (server.hasArg("trackPeriod")) s.trackPeriod = server.arg("trackPeriod").toInt();
-  if (server.hasArg("clientID")) s.clientId = server.arg("clientID");
+  const String clientId = trimmed(server.arg("clientID").c_str()).c_str();
+  if (server.hasArg("clientID")) s.clientId = clientId;
   // Blank keeps the saved secret; the Wi-Fi fields are never taken from here.
-  s.clientSecret = server.arg("clientSecret");
-  s.refreshToken = server.arg("refreshToken");
+  s.clientSecret = trimmed(server.arg("clientSecret").c_str()).c_str();
+  s.refreshToken = trimmed(server.arg("refreshToken").c_str()).c_str();
   s.wifiPassword = "";
+  if (!validCredentials(clientId.c_str(), s.clientSecret.c_str(), s.refreshToken.c_str())) {
+    return fail(400, "The client ID is a number; the client secret and refresh token are letters and digits");
+  }
 
   bool credentialsChanged = s.clientId != saved.clientId || s.clientSecret.length() > 0 || s.refreshToken.length() > 0;
   bool changed = credentialsChanged || s.name != saved.name || s.title != saved.title || s.sport != saved.sport ||
@@ -238,21 +248,18 @@ static void postSettings() {
   if (changed) {
     const String problem = settingsSave(s);
     if (problem.length() > 0) return fail(400, problem);
+    if (s.clientId != saved.clientId && staleToken.length() == 0) {
+      staleToken = saved.refreshToken;
+      staleClientId = saved.clientId;
+    }
     savedFromPage(credentialsChanged);
   }
   replyOk();
 }
 
-static bool numeric(const String &s) {
-  for (size_t i = 0; i < s.length(); i++) {
-    if (!isDigit(s[i])) return false;
-  }
-  return s.length() > 0;
-}
-
 static void getStravaUrl() {
   const String clientId = settingsLoad().clientId;
-  if (!numeric(clientId)) return fail(400, "Save your Strava client ID first");
+  if (!isNumber(clientId.c_str())) return fail(400, "Save your Strava client ID first");
   JsonDocument doc;
   doc["url"] = "https://www.strava.com/oauth/authorize?client_id=" + clientId +
                "&response_type=code&redirect_uri=http://localhost&approval_prompt=force&scope=read,activity:read_all";
