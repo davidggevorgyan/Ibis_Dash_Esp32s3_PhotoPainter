@@ -9,6 +9,17 @@ rm -f "$OUT/ibis.bin" "$OUT/ibis.bin.sha256"   # a failed build must not leave a
 mkdir -p "$SKETCH" "$OUT/out"
 cp -R "$ROOT/firmware/." "$SKETCH/"
 
+VERSION="${1:-dev}"
+printf '#pragma once\n#define FIRMWARE_VERSION "%s"\n' "$VERSION" > "$SKETCH/firmware_version.h"
+
+curl -fsSL -o "$OUT/cacert.pem" https://curl.se/ca/cacert.pem
+(cd "$OUT" && "$TOOLS/venv/bin/python" "$TOOLS/gen_crt_bundle.py" -q --input cacert.pem)
+{
+  echo 'static const unsigned char CA_BUNDLE[] = {'
+  xxd -i < "$OUT/x509_crt_bundle"
+  echo '};'
+} > "$SKETCH/ca_bundle.h"
+
 props=(--build-property "compiler.cpp.extra_flags=-I$SKETCH")
 if [ "$(uname -s)" = Darwin ]; then
   props+=(--build-property "tools.esptool_py.path=$ESPTOOL_DIR")

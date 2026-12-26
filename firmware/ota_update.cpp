@@ -1,0 +1,199 @@
+#include "ota_update.h"  // not "update.h": it would shadow <Update.h> on macOS
+
+#include <ArduinoJson.h>
+#include <HTTPClient.h>
+#include <Preferences.h>
+#include <Update.h>
+#include <WiFiClientSecure.h>
+#include <esp_ota_ops.h>
+#include <esp_task_wdt.h>
+#include <mbedtls/sha256.h>
+
+#include "USBCDC.h"
+#include "ca_bundle.h"
+#include "firmware_version.h"
+#include "version_logic.h"
+
+extern USBCDC USBSerial;
+
+// Stop the Arduino core from marking a new image valid before we have tested it.
+extern "C" bool verifyRollbackLater() { return true; }
+
+static const char *LATEST_URL = "https://api.github.com/repos/" OTA_REPO "/releases/latest";
+static int bootState = -1;
+
+static int readBootState() {
+  if (bootState < 0) {
+    esp_ota_img_states_t state = ESP_OTA_IMG_UNDEFINED;
+    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) != ESP_OK) {
+      state = ESP_OTA_IMG_UNDEFINED;
+    }
+    bootState = (int)state;
+  }
+  return bootState;
+}
+
+static const char *stateName(int state) {
+  switch (state) {
+    case ESP_OTA_IMG_NEW: return "NEW";
+    case ESP_OTA_IMG_PENDING_VERIFY: return "PENDING_VERIFY";
+    case ESP_OTA_IMG_VALID: return "VALID";
+    default: return "UNDEFINED";
+  }
+}
+
+static int httpGet(HTTPClient &http, WiFiClientSecure &client, const String &url) {
+  client.setCACertBundle(CA_BUNDLE);
+  client.setHandshakeTimeout(20);
+  http.useHTTP10(true);
+  http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
+  http.setUserAgent("ibis-dash");
+  http.setConnectTimeout(10000);
+  http.setTimeout(15000);
+  if (!http.begin(client, url)) return -1;
+  esp_task_wdt_reset();
+  int code = http.GET();
+  esp_task_wdt_reset();
+  return code;
+}
+
+static bool fetchLatestTag(String &tag) {
+  WiFiClientSecure client;
+  HTTPClient http;
+  int code = httpGet(http, client, LATEST_URL);
+  if (code != 200) {
+    USBSerial.printf("[OTA] release check failed: %d\n", code);
+    return false;
+  }
+  JsonDocument filter;
+  filter["tag_name"] = true;
+  JsonDocument doc;
+  if (deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter))) return false;
+  tag = doc["tag_name"] | "";
+  return tag.length() > 0;
+}
+
+static bool download(const String &tag) {
+  const String base = "https://github.com/" OTA_REPO "/releases/download/" + tag;
+
+  String expected;
+  {
+    WiFiClientSecure client;
+    HTTPClient http;
+    if (httpGet(http, client, base + "/ibis.bin.sha256") != 200) return false;
+    expected = http.getString().substring(0, 64);
+    expected.toLowerCase();
+  }
+  if (expected.length() != 64) return false;
+
+  WiFiClientSecure client;
+  HTTPClient http;
+  if (httpGet(http, client, base + "/ibis.bin") != 200) return false;
+  int remaining = http.getSize();
+  if (remaining <= 0 || !Update.begin(remaining)) return false;
+
+  mbedtls_sha256_context sha;
+  mbedtls_sha256_init(&sha);
+  mbedtls_sha256_starts_ret(&sha, 0);
+
+  static uint8_t buffer[4096];
+  WiFiClient *stream = http.getStreamPtr();  // null if the connection already dropped
+  unsigned long lastData = millis();
+  while (stream && remaining > 0) {
+    esp_task_wdt_reset();
+    int available = stream->available();
+    if (available <= 0) {
+      if (!http.connected() || millis() - lastData > 15000) break;
+      delay(10);
+      continue;
+    }
+    int wanted = min(min(available, remaining), (int)sizeof(buffer));
+    int got = stream->readBytes(buffer, wanted);
+    if (got <= 0 || Update.write(buffer, got) != (size_t)got) break;
+    mbedtls_sha256_update_ret(&sha, buffer, got);
+    remaining -= got;
+    lastData = millis();
+  }
+
+  uint8_t digest[32];
+  mbedtls_sha256_finish_ret(&sha, digest);
+  mbedtls_sha256_free(&sha);
+  char actual[65];
+  for (int i = 0; i < 32; i++) sprintf(actual + i * 2, "%02x", digest[i]);
+
+  if (remaining != 0 || expected != actual) {
+    USBSerial.println("[OTA] download incomplete or checksum mismatch");
+    Update.abort();
+    return false;
+  }
+  return Update.end();  // also selects the new slot
+}
+
+bool otaEnabled() {
+  Version v;
+  return parseVersion(FIRMWARE_VERSION, v);
+}
+
+bool otaIsOnTrial() { return readBootState() == ESP_OTA_IMG_PENDING_VERIFY; }
+
+bool otaReachGitHub() {
+  WiFiClientSecure client;
+  HTTPClient http;
+  // Any HTTP answer counts, so a GitHub rate limit cannot roll back a good build.
+  return httpGet(http, client, LATEST_URL) > 0;
+}
+
+void otaFinishTrial(bool healthy) {
+  if (!healthy) {
+    USBSerial.println("[OTA] trial failed, rolling back");
+    delay(200);
+    esp_ota_mark_app_invalid_rollback_and_reboot();
+    return;
+  }
+  esp_ota_mark_app_valid_cancel_rollback();
+  Preferences prefs;
+  prefs.begin("ota", false);
+  prefs.clear();
+  prefs.end();
+  USBSerial.println("[OTA] new version confirmed");
+}
+
+void otaCheck(bool onUsb, int batteryPercent) {
+  String tag;
+  if (!otaEnabled() || !fetchLatestTag(tag)) return;
+
+  Preferences prefs;
+  prefs.begin("ota", false);
+  String tried = prefs.getString("tag", "");
+  int attempts = prefs.getInt("attempts", 0);
+  prefs.end();
+
+  if (!updateAllowed(FIRMWARE_VERSION, tag.c_str(), onUsb, batteryPercent, tried.c_str(), attempts)) {
+    USBSerial.println("[OTA] nothing to install");
+    return;
+  }
+
+  USBSerial.println("[OTA] installing " + tag);
+  if (!download(tag)) {
+    USBSerial.println("[OTA] install failed");
+    return;
+  }
+
+  // Counted before the restart so a crash during the trial still counts.
+  prefs.begin("ota", false);
+  prefs.putString("tag", tag);
+  prefs.putInt("attempts", tried == tag ? attempts + 1 : 1);
+  prefs.end();
+
+  delay(500);
+  ESP.restart();
+}
+
+void otaPrintStatus(Print &out) {
+  Preferences prefs;
+  prefs.begin("ota", false);
+  out.printf("version=%s partition=%s boot_state=%s tried=%s attempts=%d\n", FIRMWARE_VERSION,
+             esp_ota_get_running_partition()->label, stateName(readBootState()),
+             prefs.getString("tag", "-").c_str(), prefs.getInt("attempts", 0));
+  prefs.end();
+}

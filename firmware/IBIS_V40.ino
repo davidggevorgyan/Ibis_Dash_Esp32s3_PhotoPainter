@@ -84,6 +84,9 @@ USBCDC USBSerial;
 
 // Include the ibis logo data (place ibis_logos.h in same folder as this .ino)
 #include "ibis_logos.h"
+#include "ota_update.h"
+
+bool otaCheckRequested = false;
 
 
 // =============================================================================
@@ -1826,6 +1829,30 @@ bool fetchStravaDataWithValidation() {
   return dataValid;
 }
 
+void checkForUpdate() {
+  if (!otaEnabled()) return;
+  connectWiFi();
+  if (WiFi.status() == WL_CONNECTED) {
+    otaCheck(PMU.isVbusIn(), PMU.getBatteryPercent());
+  }
+  disconnectWiFi();
+}
+
+void runUpdateTrial() {
+  if (!otaIsOnTrial()) return;
+  bool healthy = false;
+  connectWiFi();
+  if (WiFi.status() == WL_CONNECTED) {
+    initTime();
+    for (int i = 0; i < 3 && !healthy; i++) {
+      feedWatchdog();
+      healthy = otaReachGitHub();
+    }
+  }
+  disconnectWiFi();
+  otaFinishTrial(healthy);
+}
+
 // ── Change #1: forceRedraw bypasses the change-detection check ───────────────
 void updateStravaAndDisplay(bool forceFetch, bool forceRedraw) {
   USBSerial.println("\n========== FULL UPDATE ==========");
@@ -1857,18 +1884,17 @@ void updateStravaAndDisplay(bool forceFetch, bool forceRedraw) {
   printBatteryStatus();
   
   // ── Change #1: skip draw if nothing changed (unless forced) ──────────────
-  if (!forceRedraw && !dataHasChangedSinceLastDraw()) {
+  if (forceRedraw || dataHasChangedSinceLastDraw()) {
+    USBSerial.println("Drawing dashboard...");
+    delay(500);
+    feedWatchdog();
+    drawDashboard();
+    resetCrashCounter();
+  } else {
     USBSerial.println(">>> No new data - skipping screen redraw <<<");
-    USBSerial.println("========== UPDATE COMPLETE (no draw) ==========\n");
-    return;
   }
   
-  USBSerial.println("Drawing dashboard...");
-  delay(500);
-  feedWatchdog();
-  
-  drawDashboard();
-  resetCrashCounter();
+  checkForUpdate();
   
   USBSerial.println("========== UPDATE COMPLETE ==========\n");
 }
@@ -2015,6 +2041,12 @@ void processSerialCommand(String command) {
     USBSerial.println("Restarting...");
     delay(500);
     ESP.restart();
+  }
+  else if (command == "OTA_STATUS") {
+    otaPrintStatus(USBSerial);
+  }
+  else if (command == "OTA_CHECK") {
+    otaCheckRequested = true;  // handled in loop(); connectWiFi() reads serial too
   }
   else if (command == "PING") {
     USBSerial.println("PONG");
@@ -2319,6 +2351,7 @@ void setup() {
   USBSerial.print("USB Composite: "); USBSerial.println(usbCompositeStarted ? "ACTIVE" : "FAILED");
   
   initWatchdog();
+  runUpdateTrial();
   
   USBSerial.println("Checking factory reset...");
   if (checkFactoryReset()) {
@@ -2527,6 +2560,10 @@ void loop() {
   }
   
   handleSerialCommands();
+  if (otaCheckRequested) {
+    otaCheckRequested = false;
+    checkForUpdate();
+  }
   
   if (sleepRequested) {
     sleepRequested = false;

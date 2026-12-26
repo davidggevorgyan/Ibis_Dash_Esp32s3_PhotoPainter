@@ -19,3 +19,7 @@ curl -fsSL "https://github.com/arduino/arduino-cli/releases/download/v1.6.1/ardu
 if [ "$(uname -s)" = Darwin ]; then
   curl -fsSL https://github.com/espressif/esptool/releases/download/v5.7.0/esptool-v5.7.0-macos-arm64.tar.gz | tar -xz -C "$TOOLS"
 fi
+
+curl -fsSL -o "$TOOLS/gen_crt_bundle.py" https://raw.githubusercontent.com/espressif/esp-idf/v4.4.7/components/mbedtls/esp_crt_bundle/gen_crt_bundle.py
+python3 -m venv "$TOOLS/venv"
+"$TOOLS/venv/bin/pip" install -q cryptography==42.0.8
