@@ -1,0 +1,29 @@
+name: Release firmware
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check tag
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - run: pip install pyserial==3.5   # needed by the core's esptool.py
+      - run: tests/run.sh
+      - run: tools/setup.sh
+      - run: tools/build.sh "${TAG#v}"
+      - name: Attach files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" build/ibis.bin build/ibis.bin.sha256 --clobber

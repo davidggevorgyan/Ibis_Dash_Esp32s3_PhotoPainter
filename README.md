@@ -32,12 +32,32 @@ The "hardest" part is getting Strava API credentials, and even that takes like 5
 ## Setup (The Short Version)
 
 1. Install Arduino IDE
-2. Add ESP32 board support
-3. Install some libraries (GxEPD2, ArduinoJson, XPowersLib, QRCode)
-4. Set the right board settings (see below - this part matters!)
-5. Upload `IBIS_V31.ino` to your board
+2. Add ESP32 board support (version 2.0.17)
+3. Set the right board settings (see below - this part matters!)
+4. Upload any sketch (Blink is fine) to your board, once
+5. Build and install the firmware (see Building and updating)
 6. Open `Ibis.exe`, connect, enter WiFi + Strava credentials
 7. Done. Go for a run.
+
+---
+
+## Building and updating
+
+    tools/setup.sh          # once: pinned tools into ~/.ibis-tools
+    tools/build.sh 1.0.0    # build/ibis.bin
+    tools/flash.sh          # install over USB (keeps your settings)
+
+The scripts run on macOS (Apple Silicon); `setup.sh` and `build.sh` also run on x86-64
+Linux. `flash.sh` is macOS only and writes just the firmware, so the board needs the one
+Arduino IDE upload from the setup steps first. The Arduino IDE can't build the firmware
+itself, because `build.sh` generates a file it needs.
+
+Publishing a release tagged `vX.Y.Z` builds the firmware and attaches it. After each
+refresh the frame installs a newer release if it is on USB power or the battery is at
+least 40%. A version that fails to start or reach GitHub is rolled back, and skipped
+after two failures. A build made without a version number never updates itself.
+While plugged in, the frame checks when it refreshes (BOOT button) or on the serial
+command `OTA_CHECK`.
 
 ---
 
@@ -82,8 +102,10 @@ The Flash Mode one is important. Ask me how I know.
 ```
 ibis-dash/
 ├── firmware/
-│   ├── IBIS_V31.ino    ← The Arduino code
+│   ├── IBIS_V40.ino    ← The Arduino code
+│   ├── ota_update.cpp  ← Updates from GitHub releases
 │   └── ibis_logos.h    ← Pixel art logos (yes I made these)
+├── tools/              ← Setup, build and flash scripts
 ├── app/
 │   ├── Ibis.exe        ← Windows setup app
 │   └── Ibis.py         ← Python source if you're curious
