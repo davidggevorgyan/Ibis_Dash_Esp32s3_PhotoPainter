@@ -39,9 +39,15 @@ a{color:#c4320a}
 </form>
 
 <div id="ready" hidden>
-<form id="settings">
+<form id="wifi">
 <h2>Wi-Fi</h2>
-<p>Network: <b id="ssid"></b><br>Password: <span id="passwordSet"></span></p>
+<label for="ssid">Network name</label><input id="ssid" maxlength="32" autocapitalize="off" autocomplete="off" required>
+<label for="wifipw">Password <span class="s" id="passwordSet"></span></label>
+<input id="wifipw" type="password" autocomplete="new-password" maxlength="64" placeholder="Blank keeps the saved one">
+<p class="s">For another network, blank means no password. The frame tries the new network for 20 seconds and keeps the old one if that fails.</p>
+<button>Change Wi-Fi</button>
+</form>
+<form id="settings">
 <h2>Dashboard</h2>
 <label for="name">Name</label><input id="name" maxlength="64">
 <label for="title">Title (optional)</label><input id="title" maxlength="64">
@@ -120,7 +126,8 @@ async function load() {
   const s = await api('GET', '/api/settings');
   for (const id of FIELDS) $(id).value = s[id];
   for (const id of SECRETS) $(id).value = '';
-  $('ssid').textContent = s.ssid || 'Not set';
+  $('ssid').value = s.ssid;
+  $('wifipw').value = '';
   for (const id of ['passwordSet','clientSecretSet','refreshTokenSet']) $(id).textContent = s[id] ? 'Set' : 'Not set';
   $('version').textContent = s.version;
 }
@@ -153,6 +160,44 @@ on('login', 'submit', async () => {
   await api('POST', '/api/login', {password: $('pw').value});
   $('login').reset();
   await show();
+});
+// The frame leaves its network to try the new one, so requests may fail for a while.
+async function wifiResult() {
+  for (const end = Date.now() + 90000; Date.now() < end;) {
+    await new Promise(done => setTimeout(done, 2000));
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 4000);
+    try {
+      const response = await fetch('/api/wifi/result', {credentials: 'same-origin', signal: abort.signal});
+      if (response.status === 401 || response.status === 404) return 'lost';
+      const {result} = await response.json();
+      if (result !== 'pending') return result;
+    } catch (e) {
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return 'lost';
+}
+
+on('wifi', 'submit', async () => {
+  const ssid = $('ssid').value;
+  const button = $('wifi').querySelector('button');
+  button.disabled = true;
+  try {
+    await api('POST', '/api/wifi', {ssid, password: $('wifipw').value});
+    say('Trying "' + ssid + '"... this page may lose contact for a moment.');
+    const result = await wifiResult();
+    if (result === 'ok') {
+      say('Connected to "' + ssid + '" and saved. Join that network and open http://ibis.local; the frame\'s KEY button shows the address.');
+    } else if (result === 'failed') {
+      say('Could not join "' + ssid + '". Check the name and password. Nothing was changed.');
+    } else {
+      say('Lost contact with the frame. If the change worked, join "' + ssid + '" and open http://ibis.local (KEY shows the address). If not, the frame keeps the old network.');
+    }
+  } finally {
+    button.disabled = false;
+  }
 });
 on('settings', 'submit', async () => {
   await save();

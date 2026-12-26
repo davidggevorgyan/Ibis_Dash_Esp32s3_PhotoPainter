@@ -15,11 +15,13 @@
 #include "settings_store.h"
 #include "web_auth.h"
 #include "web_pages.h"
+#include "wifi_setup.h"
 
 extern USBCDC USBSerial;
 
 static const unsigned long REQUEST_WAIT_MS = 5000;
 static const unsigned long REFRESH_DELAY_MS = 5000;
+static const unsigned long WIFI_DELAY_MS = 1000;
 
 // Hands the library a request that has already been received and checked.
 class BufferedRequest : public WiFiClient {
@@ -112,6 +114,13 @@ static unsigned long refreshAskedAt = 0;
 static String staleToken;
 static String staleClientId;
 
+enum WifiResult { WIFI_NONE, WIFI_PENDING, WIFI_OK, WIFI_FAILED };
+static WifiResult wifiResult = WIFI_NONE;
+static bool wifiRequested = false;
+static unsigned long wifiAskedAt = 0;
+static String requestedSsid;
+static String requestedPassword;
+
 static void reply(int code, const JsonDocument &doc) {
   String out;
   serializeJson(doc, out);
@@ -134,7 +143,14 @@ static void fail(int code, const String &message) {
 // Applied to every route: refuses other host names and requests from other websites.
 static bool allowed() {
   const String host = server.header("Host");
-  if (!hostAllowed(host.c_str(), WiFi.localIP().toString().c_str()) ||
+  const bool ownName = hostAllowed(host.c_str(), WiFi.localIP().toString().c_str());
+  // Captive portal: every name leads here on the hotspot.
+  if (!ownName && hotspotRunning()) {
+    server.sendHeader("Location", "http://192.168.4.1/");
+    server.send(302, "text/plain", "");
+    return false;
+  }
+  if (!ownName ||
       (server.method() == HTTP_POST && !originAllowed(server.header("Origin").c_str(), host.c_str()))) {
     fail(403, "Forbidden");
     return false;
@@ -257,6 +273,32 @@ static void postSettings() {
   replyOk();
 }
 
+static void postWifi() {
+  if (wifiResult == WIFI_PENDING) return fail(409, "Already trying a network");
+  const Settings saved = settingsLoad();
+  const String ssid = server.arg("ssid");
+  const String password = wifiPasswordToUse(saved.ssid.c_str(), saved.wifiPassword.c_str(), ssid.c_str(),
+                                            server.arg("password").c_str()).c_str();
+  if (!validWifi(ssid.c_str(), password.c_str())) {
+    return fail(400, "The network name needs 1 to 32 characters; the password 8 to 63, or blank for an open network");
+  }
+  requestedSsid = ssid;
+  requestedPassword = password;
+  wifiResult = WIFI_PENDING;
+  wifiRequested = true;
+  wifiAskedAt = millis();
+  JsonDocument doc;
+  doc["ok"] = true;
+  reply(202, doc);
+}
+
+static void getWifiResult() {
+  if (wifiResult == WIFI_NONE) return fail(404, "No network change was made");
+  JsonDocument doc;
+  doc["result"] = wifiResult == WIFI_PENDING ? "pending" : wifiResult == WIFI_OK ? "ok" : "failed";
+  reply(200, doc);
+}
+
 static void getStravaUrl() {
   const String clientId = settingsLoad().clientId;
   if (!isNumber(clientId.c_str())) return fail(400, "Save your Strava client ID first");
@@ -269,6 +311,7 @@ static void getStravaUrl() {
 static void postStravaCode() {
   const String code = extractStravaCode(server.arg("code").c_str()).c_str();
   if (code.length() == 0) return fail(400, "That is not a Strava address or code");
+  if (hotspotRunning()) return fail(409, "Connect the frame to Wi-Fi first");
   Settings s = settingsLoad();
   if (s.clientId.length() == 0 || s.clientSecret.length() == 0) {
     return fail(400, "Save your Strava client ID and client secret first");
@@ -315,6 +358,7 @@ static void postStravaCode() {
 
 static void postUpdateCheck() {
   if (!otaEnabled()) return fail(409, "This build does not update itself");
+  if (hotspotRunning()) return fail(409, "Connect the frame to Wi-Fi first");
   otaCheckRequested = true;
   replyOk();
 }
@@ -346,6 +390,8 @@ static void addRoutes() {
   route("/api/logout", HTTP_POST, postLogout, true);
   route("/api/settings", HTTP_GET, getSettings, true);
   route("/api/settings", HTTP_POST, postSettings, true);
+  route("/api/wifi", HTTP_POST, postWifi, true);
+  route("/api/wifi/result", HTTP_GET, getWifiResult, true);
   route("/api/strava/url", HTTP_GET, getStravaUrl, true);
   route("/api/strava/code", HTTP_POST, postStravaCode, true);
   route("/api/update/check", HTTP_POST, postUpdateCheck, true);
@@ -364,8 +410,9 @@ void webStart() {
   server.begin();
   if (MDNS.begin("ibis")) MDNS.addService("http", "tcp", 80);
   running = true;
+  const IPAddress ip = hotspotRunning() ? WiFi.softAPIP() : WiFi.localIP();
   USBSerial.printf("[web] settings page at http://ibis.local and http://%s, free heap %u\n",
-                   WiFi.localIP().toString().c_str(), ESP.getFreeHeap());
+                   ip.toString().c_str(), ESP.getFreeHeap());
 }
 
 void webLoop() {
@@ -378,7 +425,22 @@ void webStop() {
   server.close();
   MDNS.end();
   running = false;
+  if (wifiRequested) {
+    wifiRequested = false;
+    wifiResult = WIFI_FAILED;
+  }
 }
+
+bool webTakeWifiRequest(String &ssid, String &password) {
+  if (!wifiRequested || millis() - wifiAskedAt < WIFI_DELAY_MS) return false;
+  wifiRequested = false;
+  ssid = requestedSsid;
+  password = requestedPassword;
+  requestedPassword = "";
+  return true;
+}
+
+void webSetWifiResult(bool ok) { wifiResult = ok ? WIFI_OK : WIFI_FAILED; }
 
 bool webRunning() { return running; }
 

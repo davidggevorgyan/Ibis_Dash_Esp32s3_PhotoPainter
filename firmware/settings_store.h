@@ -11,4 +11,6 @@ struct Settings {
 Settings settingsLoad();
 // A blank secret keeps the saved one. Returns "" or a message for the user.
 String settingsSave(const Settings &incoming);
+// Writes both exactly as given: an empty password is an open network.
+bool settingsSaveWifi(const String &ssid, const String &password);
 void settingsForgetSecrets();

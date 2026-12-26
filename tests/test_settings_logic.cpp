@@ -31,6 +31,18 @@ int main() {
   assert(!validCredentials("12345", "ab&c", ""));
   assert(!validCredentials("12345", "", "ab c"));
 
+  assert(validWifi("home", "12345678"));
+  assert(validWifi("cafe", ""));
+  assert(validWifi("home", std::string(64, 'a')));
+  assert(!validWifi("home", std::string(64, 'z')));
+  assert(!validWifi("home", "1234567"));
+  assert(!validWifi("", "12345678"));
+  assert(!validWifi(std::string(33, 'a'), ""));
+
+  assert(wifiPasswordToUse("home", "saved123", "home", "") == "saved123");
+  assert(wifiPasswordToUse("home", "saved123", "cafe", "") == "");
+  assert(wifiPasswordToUse("home", "saved123", "home", "newpass12") == "newpass12");
+
   assert(validSport("Run") && validSport("Walk") && !validSport("run"));
   assert(validNumbers(1000, 12, 0));
   assert(!validNumbers(0, 12, 0));

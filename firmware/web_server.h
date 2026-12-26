@@ -7,6 +7,9 @@ void webStop();
 bool webRunning();
 // True once, a few seconds after the page saved something the dashboard shows.
 bool webTakeRefreshRequest();
+// True once per network sent from the page, after the reply has had time to leave.
+bool webTakeWifiRequest(String &ssid, String &password);
+void webSetWifiResult(bool ok);
 
 // Provided by the sketch.
 void applySavedSettings(bool credentialsChanged);

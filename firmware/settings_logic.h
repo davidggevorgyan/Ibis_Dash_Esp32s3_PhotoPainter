@@ -58,6 +58,24 @@ inline bool validCredentials(const std::string &id, const std::string &secret, c
          (token.empty() || isAlphanumeric(token));
 }
 
+// An empty password means an open network; 64 characters are a raw WPA key.
+inline bool validWifi(const std::string &ssid, const std::string &password) {
+  if (ssid.empty() || ssid.size() > 32) return false;
+  if (password.size() == 64) {
+    for (char c : password) {
+      if (!std::isxdigit((unsigned char)c)) return false;
+    }
+    return true;
+  }
+  return password.empty() || (password.size() >= 8 && password.size() <= 63);
+}
+
+// A blank password keeps the saved one for the same network only.
+inline std::string wifiPasswordToUse(const std::string &savedSsid, const std::string &savedPassword,
+                                     const std::string &ssid, const std::string &password) {
+  return password.empty() && ssid == savedSsid ? savedPassword : password;
+}
+
 inline bool validSport(const std::string &s) {
   return s == "Run" || s == "Ride" || s == "Swim" || s == "Hike" || s == "Walk";
 }

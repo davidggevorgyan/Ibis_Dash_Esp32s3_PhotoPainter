@@ -92,6 +92,7 @@ USBCDC USBSerial;
 #include "qr_screen.h"
 #include "web_auth.h"
 #include "web_server.h"
+#include "wifi_setup.h"
 
 bool otaCheckRequested = false;
 bool updateTrialRunning = false;
@@ -127,6 +128,8 @@ static const int FACTORY_RESET_HOLD_MS = 5000;
 static const unsigned long KEY_FORGET_MS = 10 * 1000UL;
 static const unsigned long KEY_STUCK_MS = 30 * 1000UL;
 static const unsigned long SETTINGS_PAGE_MS = 10 * 60 * 1000UL;
+// Time for the phone to read the result before the hotspot goes.
+static const unsigned long HOTSPOT_LINGER_MS = 15 * 1000UL;
 
 // Pairing mode duration
 #define PAIRING_MODE_DURATION_MS (30 * 60 * 1000UL)  // 30 minutes
@@ -265,9 +268,10 @@ bool isConfigured = false;
 // Sleep control flag - set by serial commands to trigger sleep after command completes
 bool sleepRequested = false;
 
-// The page opened with KEY: keeps the frame and its server up, also on battery.
+// The page opened with KEY or for setup: keeps the frame and its server up, also on battery.
 bool settingsPageOpen = false;
 unsigned long settingsOpenedAt = 0;
+unsigned long hotspotSavedAt = 0;  // when the hotspot page saved a network; 0 = not
 
 
 // =============================================================================
@@ -814,19 +818,19 @@ void drawSetupScreen() {
     display.setFont(&fonnts_com_Maison_Neue_Bold18pt7b);
     display.setTextColor(GxEPD_BLACK);
     
-    String line1 = "Finish setup on computer";
+    String line1 = "Press the KEY button to set up";
     display.getTextBounds(line1, 0, 0, &tx, &ty, &tw, &th);
     display.setCursor((W - tw) / 2, textStartY);
     display.print(line1);
     
     display.setFont(&fonnts_com_Maison_Neue_Light15pt7b);
     
-    String line2 = "Connect board with USB-C";
+    String line2 = "Then follow the screen with your phone";
     display.getTextBounds(line2, 0, 0, &tx, &ty, &tw, &th);
     display.setCursor((W - tw) / 2, textStartY + lineSpacing);
     display.print(line2);
     
-    String line3 = "Run ibis.exe and follow the instructions";
+    String line3 = "Or connect USB-C to a computer";
     display.getTextBounds(line3, 0, 0, &tx, &ty, &tw, &th);
     display.setCursor((W - tw) / 2, textStartY + lineSpacing * 2);
     display.print(line3);
@@ -859,6 +863,8 @@ void connectWiFi() {
   
   // The settings page keeps Wi-Fi up on USB; there is nothing to do then.
   if (webRunning() && WiFi.status() == WL_CONNECTED && WiFi.SSID() == WIFI_SSID) return;
+  
+  if (hotspotRunning()) wifiOff();
   
   USBSerial.print("Connecting to WiFi: ");
   USBSerial.println(WIFI_SSID);
@@ -923,6 +929,7 @@ static unsigned long wifiTriedAt = 0;  // last background attempt; 0 = try now
 
 void wifiOff() {
   webStop();
+  hotspotStop();
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   wifiTriedAt = 0;
@@ -938,9 +945,14 @@ void disconnectWiFi() {
   wifiOff();
 }
 
-// Called from loop(): on USB power, or while KEY has the page open. Never blocks while connecting.
+// Called from loop(): on USB power, or while the page is open. Never blocks while connecting.
 void serveSettingsPage() {
   if (updateTrialRunning) return;
+  if (hotspotRunning()) {
+    hotspotLoop();
+    webLoop();
+    return;
+  }
   bool connected = WiFi.status() == WL_CONNECTED;
   
   // The saved network was changed or removed: leave the old one.
@@ -2108,7 +2120,7 @@ void processSerialCommand(String command) {
   }
   else if (command == "SHOW_SETUP_SCREEN") {
     USBSerial.println("Drawing setup screen...");
-    drawSetupScreen();
+    openSetup();
     USBSerial.println("SETUP_SCREEN_DRAWN");
   }
   else if (command == "GO_SLEEP") {
@@ -2241,15 +2253,15 @@ void showSettingsScreen() {
   display.setRotation(2);
   feedWatchdog();
   
-  String url = "http://ibis.local";
-  String fallback = "";
-  if (WiFi.status() == WL_CONNECTED) {
-    url = "http://" + WiFi.localIP().toString();
-    fallback = url;
-  }
   String last = authHasPassword() ? String("Password is set") : "Code: " + authNewSetupCode();
-  // The text column fits "http://255.255.255.255" only without the "or".
-  qrScreenShow(url, fallback.length() > 0 ? "http://ibis.local or" : "http://ibis.local", fallback, last);
+  if (hotspotRunning()) {
+    qrScreenShow("WIFI:T:WPA;S:" + hotspotSsid() + ";P:" + hotspotPassword() + ";;",
+                 "Wi-Fi: " + hotspotSsid(), "Pass: " + hotspotPassword(), last, "http://192.168.4.1");
+  } else {
+    const String url = "http://" + WiFi.localIP().toString();
+    // The text column fits "http://255.255.255.255" only without the "or".
+    qrScreenShow(url, "http://ibis.local or", url, last);
+  }
   epd_wait_busy();
   
   // The dashboard is no longer on screen, so the next update must draw it.
@@ -2302,7 +2314,7 @@ void wipeConfig() {
 void wipeConfigAndShowSetup() {
   wipeConfig();
   USBSerial.println("Drawing setup screen...");
-  drawSetupScreen();
+  openSetup();
   USBSerial.println("SETUP_SCREEN_DRAWN");
 }
 
@@ -2484,15 +2496,52 @@ bool keyPressIsShort() {
   return false;
 }
 
+// The page on the home network, or on the frame's own hotspot if no network is
+// saved or the saved one cannot be joined.
 void openSettings() {
   if (updateTrialRunning || otaIsOnTrial()) return;
+  hotspotSavedAt = 0;
   loadConfiguration();
   connectWiFi();
-  if (WiFi.status() != WL_CONNECTED) {
-    USBSerial.println("Settings page: no Wi-Fi");
-    disconnectWiFi();
-    return;
+  if (WIFI_SSID.length() == 0 || WiFi.status() != WL_CONNECTED) {
+    if (!hotspotRunning()) wifiOff();
+    hotspotStart();
+    if (!hotspotRunning()) return;
   }
+  webStart();
+  showSettingsScreen();
+  settingsPageOpen = true;
+  settingsOpenedAt = millis();
+}
+
+// For a frame that is not set up: the "press KEY" screen if the page cannot open.
+void openSetup() {
+  openSettings();
+  if (!settingsPageOpen) drawSetupScreen();
+}
+
+// A network sent from the page. Blocks for up to 20 s.
+void changeWifi(const String &ssid, const String &password) {
+  const bool fromHotspot = hotspotRunning();
+  hotspotSavedAt = 0;
+  if (!fromHotspot) wifiOff();  // the server comes back with the network
+  const bool ok = wifiTryAndSave(ssid, password);
+  webSetWifiResult(ok);
+  if (!ok) return;  // serveSettingsPage() rejoins the old network
+  loadConfiguration();
+  if (fromHotspot) {
+    hotspotSavedAt = millis();
+  } else if (settingsPageOpen) {
+    webStart();
+    showSettingsScreen();  // the address on the screen has changed
+  }
+}
+
+// The new network is saved and the phone has had its answer: move over to it.
+void leaveHotspot() {
+  hotspotSavedAt = 0;
+  webStop();
+  hotspotStop();
   webStart();
   showSettingsScreen();
   settingsPageOpen = true;
@@ -2650,18 +2699,11 @@ void setup() {
   } else if (!fullyConfigured) {
     USBSerial.println("\n>>> SETUP REQUIRED <<<");
     
-    if (!setupScreenDrawn || isPowerOn) {
-      USBSerial.println("Drawing setup screen...");
-      drawSetupScreen();
-      setupScreenDrawn = true;
-    } else if (isUsbWake) {
-      USBSerial.println("USB wake - setup screen already displayed, staying idle");
-    } else {
-      USBSerial.println("Setup screen already drawn - skipping");
-    }
+    // The weekly timer wake on battery leaves the "press KEY" screen as it is.
+    if (!isTimerWake || usbConnected) openSetup();
     
-    if (usbConnected) {
-      USBSerial.println("\n>>> USB CONNECTED - Staying awake for setup <<<");
+    if (usbConnected || settingsPageOpen) {
+      USBSerial.println("\n>>> Staying awake for setup <<<");
     } else {
       USBSerial.println("\n>>> ON BATTERY - Going to sleep <<<");
       setupScreenDrawn = false;
@@ -2789,12 +2831,19 @@ void loop() {
   
   handleSerialCommands();
   if (usbDisconnectCount == 0) serveSettingsPage();
+  String newSsid, newPassword;
+  if (webTakeWifiRequest(newSsid, newPassword)) changeWifi(newSsid, newPassword);
+  if (hotspotSavedAt != 0 && hotspotRunning() && millis() - hotspotSavedAt >= HOTSPOT_LINGER_MS) {
+    leaveHotspot();
+  }
   if (otaCheckRequested) {
     otaCheckRequested = false;
     checkForUpdate();
     logWebMemory();
   }
-  if (usbDisconnectCount == 0 && webTakeRefreshRequest() && WIFI_SSID.length() > 0 && hasStravaCredentials()) {
+  // A redraw would fetch from Strava, which would end the hotspot.
+  if (usbDisconnectCount == 0 && webTakeRefreshRequest() && !hotspotRunning() && WIFI_SSID.length() > 0 &&
+      hasStravaCredentials()) {
     // On battery the QR code stays up; closeSettings() redraws anyway.
     if (!settingsPageOpen || onUsbPower()) {
       settingsPageOpen = false;
@@ -2802,6 +2851,8 @@ void loop() {
     }
   }
   
+  // On USB the hotspot stays; its 10 minutes start when the cable is pulled.
+  if (hotspotRunning() && onUsbPower()) settingsOpenedAt = millis();
   if (settingsPageOpen && millis() - settingsOpenedAt >= SETTINGS_PAGE_MS) {
     closeSettings();
   }
@@ -2856,10 +2907,7 @@ void loop() {
         USBSerial.println(">>> USB connected - staying awake <<<");
       }
     } else {
-      if (!setupScreenDrawn) {
-        drawSetupScreen();
-        setupScreenDrawn = true;
-      }
+      openSetup();
     }
   }
   

@@ -54,6 +54,14 @@ String settingsSave(const Settings &incoming) {
   return ok ? "" : "Could not write settings";
 }
 
+bool settingsSaveWifi(const String &ssid, const String &password) {
+  Preferences prefs;
+  if (!prefs.begin("config", false)) return false;
+  bool ok = put(prefs, "ssid", ssid) && put(prefs, "password", password);
+  prefs.end();
+  return ok;
+}
+
 void settingsForgetSecrets() {
   Preferences prefs;
   if (!prefs.begin("config", false)) return;
