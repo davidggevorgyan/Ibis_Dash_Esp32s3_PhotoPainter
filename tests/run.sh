@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build
+c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_version_logic.cpp -o build/test_version_logic
+build/test_version_logic
