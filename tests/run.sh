@@ -4,3 +4,5 @@ cd "$(dirname "$0")/.."
 mkdir -p build
 c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_version_logic.cpp -o build/test_version_logic
 build/test_version_logic
+c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_settings_logic.cpp -o build/test_settings_logic
+build/test_settings_logic
