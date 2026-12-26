@@ -1,45 +1,34 @@
-# 🪶 Ibis Dash - Strava E-Paper Dashboard
+# Ibis Dash
 
-An e-paper dashboard that shows your Strava stats. Written with a ton of frustration, mass amounts of trial and error, and the help of Claude. But hey, it works now!
+A Strava dashboard for the Waveshare ESP32-S3-PhotoPainter colour e-paper frame, with
+automatic firmware updates from GitHub releases.
 
----
+It shows distance, time, activity count, your latest route and progress toward a yearly
+goal, and runs from the battery between refreshes.
 
-## What It Does
+## Hardware and accounts
 
-Shows your running/cycling/swimming/hiking/walking stats on a nice e-ink screen. Distance, time, activity count, your route, progress toward your yearly goal. Updates automatically. Runs on battery for weeks. Looks cool on your desk.
+- Waveshare ESP32-S3-PhotoPainter (7.3" colour e-paper) with a LiPo battery and USB-C cable
+- A Strava account with an API application
+- A Mac for installing over USB
 
-That's it. That's the project.
+## First install
 
----
+1. Install the Arduino IDE and ESP32 board support, version 2.0.17.
+2. Choose the board settings below.
+3. Upload any sketch (Blink is fine) once. This writes the bootloader and partition table.
+4. Run the build and flash commands under [Building and updating](#building-and-updating).
+5. Open the setup app (`app/Ibis.exe` on Windows, source in `app/Ibis.py`), connect over
+   USB and enter your Wi-Fi and Strava details.
 
-## What I Used
-
-- **Waveshare ESP32-S3-PhotoPainter** - comes with the 7.5" color e-paper display already attached, LiPo battery, and USB-C cable all included
-- **Arduino IDE** - free
-- **Ibis Setup app** - included here, also free (I made it)
-- **A Strava account** - you probably have one if you're here
-
----
-
-## How Hard Is This?
-
-If you can follow instructions, you can do this. The actual coding part is done - you just upload my code to the board and configure it with the app. No coding required on your end.
-
-The "hardest" part is getting Strava API credentials, and even that takes like 5 minutes.
-
----
-
-## Setup (The Short Version)
-
-1. Install Arduino IDE
-2. Add ESP32 board support (version 2.0.17)
-3. Set the right board settings (see below - this part matters!)
-4. Upload any sketch (Blink is fine) to your board, once
-5. Build and install the firmware (see Building and updating)
-6. Open `Ibis.exe`, connect, enter WiFi + Strava credentials
-7. Done. Go for a run.
-
----
+| Setting | Value |
+|---------|-------|
+| Board | ESP32S3 Dev Module |
+| USB CDC On Boot | Disabled |
+| Flash Mode | DIO (not OPI) |
+| Flash Size | 16MB (128Mb) |
+| PSRAM | OPI PSRAM |
+| Partition Scheme | 16M Flash (3MB APP/9.9MB FATFS) |
 
 ## Building and updating
 
@@ -50,9 +39,9 @@ The "hardest" part is getting Strava API credentials, and even that takes like 5
 The scripts run on macOS (Apple Silicon); `setup.sh` and `build.sh` also run on x86-64
 Linux. On Linux, the build also needs pyserial installed for the system `python3`
 (`pip install pyserial==3.5`), because core 2.0.17 runs `esptool.py` with it.
-`flash.sh` is macOS only and writes just the firmware, so the board needs the one
-Arduino IDE upload from the setup steps first. The Arduino IDE can't build the firmware
-itself, because `build.sh` generates a file it needs.
+`flash.sh` is macOS only and writes just the firmware, which is why the first install
+needs one Arduino IDE upload. The Arduino IDE can't build this firmware itself, because
+`build.sh` generates a file it needs.
 
 Publishing a release tagged `vX.Y.Z` builds the firmware and attaches it. After each
 refresh the frame installs a newer release if it is on USB power or the battery is at
@@ -61,82 +50,45 @@ after two failures. A build made without a version number never updates itself.
 While plugged in, the frame checks when it refreshes (BOOT button) or on the serial
 command `OTA_CHECK`.
 
----
+The frame updates from the repository set in `firmware/ota_update.h` (`OTA_REPO`). If you
+fork this project, change it to your fork.
 
-## Arduino IDE Settings
+## Strava API access
 
-⚠️ **Get these right or your board will be sad:**
-
-| Setting | Value |
-|---------|-------|
-| Board | ESP32S3 Dev Module |
-| USB CDC On Boot | Disabled |
-| Flash Mode | **DIO** (NOT OPI!) |
-| Flash Size | 16MB (128Mb) |
-| PSRAM | OPI PSRAM |
-| Partition Scheme | 16M Flash (3MB APP/9.9MB FATFS) |
-
-The Flash Mode one is important. Ask me how I know.
-
----
-
-## Getting Strava API Stuff
-
-1. Go to [strava.com/settings/api](https://www.strava.com/settings/api)
-2. Create an app (name it whatever, set callback domain to `localhost`)
-3. Copy the Client ID and Client Secret into the Ibis Setup app
-4. Click "Get Refresh Token" - it opens a browser, you authorize, done
-
----
+1. Go to [strava.com/settings/api](https://www.strava.com/settings/api).
+2. Create an application and set the callback domain to `localhost`.
+3. Copy the Client ID and Client Secret into the setup app.
+4. Click "Get Refresh Token" and authorize in the browser.
 
 ## Buttons
 
 | Button | What it does |
 |--------|--------------|
-| KEY | Absolutely nothing. It's there for vibes. |
-| BOOT | Force screen refresh and data fetch |
-| PWR | Power on/off |
+| BOOT | Fetch data and refresh the screen |
+| KEY | Not used |
+| PWR | Power on and off |
 
----
+See the [quick start guide](docs/QUICKSTART.md) for battery life and the battery indicator.
 
-## What's In Here
+## Layout
 
-```
-ibis-dash/
-├── firmware/
-│   ├── IBIS_V40.ino    ← The Arduino code
-│   ├── ota_update.cpp  ← Updates from GitHub releases
-│   └── ibis_logos.h    ← Pixel art logos (yes I made these)
-├── tools/              ← Setup, build and flash scripts
-├── app/
-│   ├── Ibis.exe        ← Windows setup app
-│   └── Ibis.py         ← Python source if you're curious
-├── docs/
-│   └── QUICKSTART.md   ← Short setup guide, buttons and battery life
-├── README.md           ← You are here
-└── LICENSE             ← MIT-ish, see below
-```
-
----
-
-## Why "Ibis"?
-
-Because, believe it or not, I am a bird. 🪶
-
----
-
-## License
-
-MIT - use it, modify it, make it better. Just don't make it commercial without my consent.
-
----
+    firmware/   Arduino sketch and the update module
+    tools/      setup, build, flash and serial scripts
+    tests/      host tests
+    app/        setup app
+    docs/       quick start guide and design documents
 
 ## Credits
 
-Built with [GxEPD2](https://github.com/ZinggJM/GxEPD2), [ArduinoJson](https://arduinojson.org/), [XPowersLib](https://github.com/lewisxhe/XPowersLib), the Strava API, mass debugging, mass coffee, and mass vibes.
+- Based on [ibisette/Ibis_Dash_Esp32s3_PhotoPainter](https://github.com/ibisette/Ibis_Dash_Esp32s3_PhotoPainter),
+  the source of the dashboard and setup app.
+- Inspired by [aitjcize/esp32-photoframe](https://github.com/aitjcize/esp32-photoframe)
+  (web-based settings) and [falconphysics/MessageBoard](https://github.com/falconphysics/MessageBoard)
+  (same board). No code is copied from either.
+- Libraries: [GxEPD2](https://github.com/ZinggJM/GxEPD2),
+  [ArduinoJson](https://arduinojson.org/),
+  [XPowersLib](https://github.com/lewisxhe/XPowersLib). Data from the Strava API.
 
-Shoutout to Nerdland and some fellow nerds. 🤓
+## License
 
----
-
-Happy tracking! 🏃‍♂️🪶
+[MIT](LICENSE).
