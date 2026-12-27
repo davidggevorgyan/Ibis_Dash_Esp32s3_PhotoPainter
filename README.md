@@ -9,6 +9,29 @@ automatic firmware updates from GitHub releases. Based on
 It shows distance, time, activity count, your latest route and progress toward a yearly
 goal, and runs from the battery between refreshes.
 
+<img src="docs/images/stravaframe-editorial.jpg" width="900" alt="Rendered Editorial dashboard in a wooden frame, with season distance and a red latest-run panel">
+
+*Editorial layout preview with sample data, composited into a photograph of the frame.*
+
+<details>
+<summary>Dashboard views</summary>
+
+### Classic
+
+The default layout, with a red header, goal progress and the latest activity.
+
+<img src="docs/images/stravaframe-classic.jpg" width="800" alt="Classic dashboard in a wooden frame against a green wall, with goal progress, activity count, time and the latest route">
+
+### Editorial
+
+Large season distance beside a red panel for the latest activity.
+
+<img src="docs/images/stravaframe-editorial.jpg" width="800" alt="Rendered Editorial dashboard in a wooden frame, with large season distance and a red latest-activity panel">
+
+*Choose a layout under Dashboard on the settings page.*
+
+</details>
+
 ## Hardware and accounts
 
 - Waveshare ESP32-S3-PhotoPainter (7.3" colour e-paper) with a LiPo battery and USB-C cable
@@ -67,7 +90,12 @@ own: a new app only lets its owner connect.
    application. Strava may also ask you to accept its API agreement or add an app icon
    (any image will do).
 
+   <details>
+   <summary>Show application form</summary>
+
    <img src="docs/images/strava-app-form.png" width="420" alt="Strava application form with Authorization Callback Domain set to stravaframe.local">
+
+   </details>
 
    | Field | What to enter |
    |-------|---------------|
@@ -80,7 +108,12 @@ own: a new app only lets its owner connect.
 
 2. From the application page, copy the **Client ID** and the **Client Secret** (tap **Show**).
 
+   <details>
+   <summary>Show where to find Client ID and Client Secret</summary>
+
    <img src="docs/images/strava-client-id.png" width="600" alt="Strava application page showing Client ID and Client Secret">
+
+   </details>
 
 You don't need the access token or refresh token on that page, and they don't work here:
 they can't read your activities. The frame gets its own when you tap **Connect Strava**.
@@ -113,6 +146,10 @@ Enter your Wi-Fi and Strava details, click **Let Stravaframe In!**, approve in t
 then finish the remaining steps in the app.
 
 ### Settings
+
+<img src="docs/images/stravaframe-web-ui.png" width="760" alt="Stravaframe web settings with Classic and Editorial layout previews, Dashboard, Strava, Wi-Fi, password and firmware controls">
+
+*The web settings page, shown with sample data and no credentials.*
 
 | Setting | What it does |
 |---------|--------------|
