@@ -23,13 +23,7 @@ jobs:
       - run: tests/run.sh
       - run: tools/setup.sh
       - run: tools/build.sh "${TAG#v}"
-      # Frames on firmware older than the Stravaframe rename download these names.
-      - name: Copy under the old names
-        working-directory: build
-        run: |
-          cp stravaframe.bin ibis.bin
-          sha256sum ibis.bin > ibis.bin.sha256
       - name: Attach files
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" build/stravaframe.bin build/stravaframe.bin.sha256 build/ibis.bin build/ibis.bin.sha256 --clobber
+        run: gh release upload "$TAG" build/stravaframe.bin build/stravaframe.bin.sha256 --clobber
