@@ -180,6 +180,7 @@ RTC_DATA_ATTR int dashWeek = 0;
 RTC_DATA_ATTR float kmDone = 0;
 RTC_DATA_ATTR float timeHours = 0;
 RTC_DATA_ATTR int activitiesCount = 0;
+RTC_DATA_ATTR char totalsKey[64] = {0};  // period, start date and sport the totals belong to
 RTC_DATA_ATTR int rapidBootCount = 0;
 
 // Token caching - survives deep sleep
@@ -969,6 +970,17 @@ void initTime() {
 // SECTION 15: STRAVA API FUNCTIONS
 // =============================================================================
 
+static const int ACTIVITIES_PER_PAGE = 100;
+static const int MAX_ACTIVITY_PAGES = 100;  // safety net: 10,000 activities
+
+// Keeps parsed pages out of the much smaller internal RAM, which TLS also needs.
+struct PsramAllocator : ArduinoJson::Allocator {
+  void* allocate(size_t n) override { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM); }
+  void deallocate(void* p) override { heap_caps_free(p); }
+  void* reallocate(void* p, size_t n) override { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM); }
+};
+static PsramAllocator psramAllocator;
+
 // Verifies the server certificate. The client must outlive the HTTPClient.
 bool beginStrava(HTTPClient &http, WiFiClientSecure &client, const String &url) {
   client.setCACertBundle(otaCaBundle());
@@ -1098,7 +1110,15 @@ void getTrackingPeriodTimestamps(long &afterTS, long &beforeTS) {
   beforeTS = mktime(&end);
 }
 
-void fetchStravaData() {
+void clearTotals() {
+  kmDone = 0;
+  timeHours = 0;
+  activitiesCount = 0;
+  totalsKey[0] = '\0';
+}
+
+// Returns false, leaving the previous numbers in place, unless every page was read.
+bool fetchStravaData() {
   if (!hasStravaCredentials()) {
     USBSerial.println("No Strava credentials - using placeholder data");
     kmDone = 0;
@@ -1107,30 +1127,36 @@ void fetchStravaData() {
     lastTitle = "No Strava";
     lastLine = "Configure in Stravaframe Setup app";
     lastPolyline = "";
-    return;
+    return true;
   }
   
   USBSerial.println("=== Fetching Strava Data ===");
   feedWatchdog();
   
-  kmDone = 0;
-  timeHours = 0;
-  activitiesCount = 0;
-  lastTitle = "";
-  lastLine = "";
-  lastPolyline = "";
-  lastDistKm = 0;
-  lastMovingSecs = 0;
-  lastAvgSpeedKph = 0.0;
-  lastDateStr = "";
-  
   if (accessToken == "") {
     USBSerial.println("No access token");
-    return;
+    return false;
   }
   
   long afterTS, beforeTS;
   getTrackingPeriodTimestamps(afterTS, beforeTS);
+  if (afterTS == 0) return false;
+  
+  char key[sizeof(totalsKey)];
+  snprintf(key, sizeof(key), "%d:%ld:%s", TRACK_PERIOD, afterTS, SPORT_TYPE.c_str());
+  if (strcmp(key, totalsKey) != 0) {
+    clearTotals();
+    lastTitle = lastLine = lastPolyline = lastDateStr = "";
+    lastDistKm = 0;
+    lastMovingSecs = 0;
+    lastAvgSpeedKph = 0.0;
+  }
+  
+  float totalKm = 0, totalHours = 0;
+  int matching = 0;
+  String title, line, polyline, dateStr;
+  float latestKm = 0, latestSpeedKph = 0;
+  int latestSecs = 0;
   
   USBSerial.print("Tracking period: ");
   switch(TRACK_PERIOD) {
@@ -1144,6 +1170,7 @@ void fetchStravaData() {
   USBSerial.println();
   
   bool gotLast = false;
+  bool complete = false;
   int page = 1;
   int totalActivities = 0;
   
@@ -1154,9 +1181,10 @@ void fetchStravaData() {
     HTTPClient http;
     String req = "https://www.strava.com/api/v3/athlete/activities?";
     req += "after=" + String(afterTS) + "&before=" + String(beforeTS);
-    req += "&per_page=30&page=" + String(page);
+    req += "&per_page=" + String(ACTIVITIES_PER_PAGE) + "&page=" + String(page);
     
     if (!beginStrava(http, client, req)) break;
+    http.useHTTP10(true);  // no chunked replies, so the body can be parsed as it arrives
     http.addHeader("Authorization", "Bearer " + accessToken);
     
     int code = http.GET();
@@ -1169,8 +1197,6 @@ void fetchStravaData() {
       break;
     }
     
-    String payload = http.getString();
-
     // ── Change #4: also request average_speed field ───────────────────────────
     JsonDocument filter;
     filter[0]["type"] = true;
@@ -1181,10 +1207,13 @@ void fetchStravaData() {
     filter[0]["average_speed"] = true;               // m/s from Strava
     filter[0]["map"]["summary_polyline"] = true;
 
-    JsonDocument doc;
+    JsonDocument doc(&psramAllocator);
 
-    if (deserializeJson(doc, payload, DeserializationOption::Filter(filter))) {
-      USBSerial.println("JSON parse error");
+    DeserializationError error = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
+    feedWatchdog();
+    if (error) {
+      USBSerial.print("JSON parse error: ");
+      USBSerial.println(error.c_str());
       http.end();
       break;
     }
@@ -1199,6 +1228,7 @@ void fetchStravaData() {
     
     if (arr.size() == 0) {
       USBSerial.println("No more activities");
+      complete = true;
       http.end();
       break;
     }
@@ -1225,8 +1255,8 @@ void fetchStravaData() {
       // ── Change #4: use unified match helper ───────────────────────────────
       if (activityMatchesSport(actType)) {
         if (!gotLast) {
-          lastTitle = act["name"].as<String>();
-          if (lastTitle.length() == 0) lastTitle = "Untitled " + SPORT_TYPE;
+          title = act["name"].as<String>();
+          if (title.length() == 0) title = "Untitled " + SPORT_TYPE;
           
           String dt = act["start_date_local"].as<String>();
           
@@ -1237,12 +1267,12 @@ void fetchStravaData() {
                                         "May", "June", "July", "August", 
                                         "September", "October", "November", "December"};
             if (month >= 1 && month <= 12) {
-              lastDateStr = String(day) + " " + monthNames[month - 1];
+              dateStr = String(day) + " " + monthNames[month - 1];
             } else {
-              lastDateStr = dt.substring(0, 10);
+              dateStr = dt.substring(0, 10);
             }
           } else {
-            lastDateStr = dt;
+            dateStr = dt;
           }
           
           float dkm = act["distance"].as<float>() / 1000.0;
@@ -1254,14 +1284,14 @@ void fetchStravaData() {
           float avgSpeedKph = avgSpeedMs * 3.6f;
           
           if (dkm > 0 && dkm < 1000 && hrs > 0 && hrs < 100) {
-            lastDistKm     = dkm;
-            lastMovingSecs = movingSecs;
-            lastAvgSpeedKph = avgSpeedKph;
-            lastLine = String(dkm, 1) + " km  " + String(hrs, 1) + "h  " + lastDateStr;
+            latestKm       = dkm;
+            latestSecs     = movingSecs;
+            latestSpeedKph = avgSpeedKph;
+            line = String(dkm, 1) + " km  " + String(hrs, 1) + "h  " + dateStr;
             gotLast = true;
             
             if (!act["map"]["summary_polyline"].isNull()) {
-              lastPolyline = act["map"]["summary_polyline"].as<String>();
+              polyline = act["map"]["summary_polyline"].as<String>();
             }
           }
         }
@@ -1270,9 +1300,9 @@ void fetchStravaData() {
         float time     = act["moving_time"].as<float>() / 3600.0;
         
         if (distance > 0 && distance < 1000 && time > 0 && time < 100) {
-          kmDone += distance;
-          timeHours += time;
-          activitiesCount++;
+          totalKm += distance;
+          totalHours += time;
+          matching++;
         }
       }
     }
@@ -1280,13 +1310,31 @@ void fetchStravaData() {
     http.end();
     page++;
     
-    if (page > 10) {
-      USBSerial.println("Reached max pages (10)");
+    if (page > MAX_ACTIVITY_PAGES) {
+      USBSerial.println("Reached the page safety limit");
+      complete = true;
       break;
     }
     
     delay(200);
   }
+  
+  if (!complete) {
+    USBSerial.println("Strava fetch failed - keeping the previous numbers");
+    return false;
+  }
+  
+  kmDone = totalKm;
+  timeHours = totalHours;
+  activitiesCount = matching;
+  strcpy(totalsKey, key);
+  lastTitle = title;
+  lastLine = line;
+  lastPolyline = polyline;
+  lastDistKm = latestKm;
+  lastMovingSecs = latestSecs;
+  lastAvgSpeedKph = latestSpeedKph;
+  lastDateStr = dateStr;
   
   struct tm timeinfo;
   if (getLocalTime(&timeinfo)) {
@@ -1309,6 +1357,7 @@ void fetchStravaData() {
     USBSerial.print(SPORT_TYPE);
     USBSerial.println("' matches Strava activity types exactly");
   }
+  return true;
 }
 
 bool shouldFetchStrava() {
@@ -1838,11 +1887,12 @@ bool fetchStravaDataWithValidation() {
   feedWatchdog();
   
   USBSerial.println("Step 4: Fetching Strava activities...");
-  fetchStravaData();
+  bool fetched = fetchStravaData();
   delay(500);
   feedWatchdog();
   
   disconnectWiFi();
+  if (!fetched) return false;
   
   USBSerial.println("Step 5: Validating results...");
   USBSerial.print("  Activities: "); USBSerial.println(activitiesCount);
@@ -1851,7 +1901,7 @@ bool fetchStravaDataWithValidation() {
   
   bool dataValid = (kmDone >= 0 && kmDone < 100000 && 
                     timeHours >= 0 && timeHours < 50000 &&
-                    activitiesCount >= 0 && activitiesCount < 10000);
+                    activitiesCount >= 0 && activitiesCount <= ACTIVITIES_PER_PAGE * MAX_ACTIVITY_PAGES);
   
   if (dataValid) USBSerial.println("[OK] Data validation passed!");
   else           USBSerial.println("[FAIL] Data validation failed - values out of range!");
@@ -1899,12 +1949,12 @@ void updateStravaAndDisplay(bool forceFetch, bool forceRedraw) {
   USBSerial.println("\n========== FULL UPDATE ==========");
   feedWatchdog();
   
-  bool dataFetched = false;
+  bool fetchFailed = false;
   
   if (forceFetch || shouldFetchStrava()) {
-    dataFetched = fetchStravaDataWithValidation();
+    fetchFailed = !fetchStravaDataWithValidation();
     
-    if (!dataFetched) {
+    if (fetchFailed) {
       USBSerial.println("WARNING: Could not fetch Strava data!");
     }
   } else {
@@ -1925,7 +1975,10 @@ void updateStravaAndDisplay(bool forceFetch, bool forceRedraw) {
   printBatteryStatus();
   
   // ── Change #1: skip draw if nothing changed (unless forced) ──────────────
-  if (forceRedraw || dataHasChangedSinceLastDraw()) {
+  // After a failed fetch, a dashboard already on screen is better than a redraw.
+  if (fetchFailed && lastDrawnActivitiesCount >= 0) {
+    USBSerial.println(">>> Keeping the current screen <<<");
+  } else if (forceRedraw || dataHasChangedSinceLastDraw()) {
     USBSerial.println("Drawing dashboard...");
     delay(500);
     feedWatchdog();
@@ -2195,6 +2248,7 @@ void applySavedSettings(bool credentialsChanged) {
   if (credentialsChanged) {
     cachedAccessToken[0] = '\0';
     tokenExpiresAt = 0;
+    clearTotals();  // may be another athlete now
     USBSerial.println("  - Token cache cleared");
   }
   
@@ -2247,9 +2301,7 @@ void wipeConfig() {
   CUSTOM_TITLE = "";
   isConfigured = false;
   
-  kmDone = 0;
-  timeHours = 0;
-  activitiesCount = 0;
+  clearTotals();
   lastStravaFetchEpoch = 0;
   lastNtpSyncEpoch = 0;
   
