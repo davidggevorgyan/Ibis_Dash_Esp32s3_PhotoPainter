@@ -1,7 +1,7 @@
 #pragma once
 #include <Arduino.h>
 
-#define OTA_REPO "davidggevorgyan/Ibis_Dash_Esp32s3_PhotoPainter"
+#define OTA_REPO "davidggevorgyan/Stravaframe"
 
 const uint8_t *otaCaBundle();        // for other HTTPS clients; one copy in flash
 bool otaEnabled();

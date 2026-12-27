@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-🪶 Ibis Setup 🪶 - Desktop configuration tool for Ibis Dash
+🏃 Stravaframe Setup 🏃 - Desktop configuration tool for Stravaframe
 WIZARD STYLE - Step by step setup with loading popups
-Version 4.0 - UI polish: auto-advance, Personalize tab, Options tab, consistent styling 🪶🪶🪶
+Version 4.0 - UI polish: auto-advance, Personalize tab, Options tab, consistent styling
 
 Steps:
 1. Connect - Connect to board via USB (auto-loads existing config)
@@ -26,7 +26,7 @@ import http.server
 import socketserver
 import random
 
-APP_TITLE = "🪶 Ibis Setup 🪶"
+APP_TITLE = "🏃 Stravaframe Setup 🏃"
 APP_VERSION = "4.1"
 WINDOW_WIDTH = 650
 WINDOW_HEIGHT = 630
@@ -78,7 +78,7 @@ REFRESH_OPTIONS = [
     ("Every 2 days", 48, "~3-4 months battery"),
     ("Once a week", 168, "~6+ months battery")
 ]
-F = "🪶"
+F = "🏃"
 
 OAUTH_REDIRECT_PORT = 8089
 OAUTH_REDIRECT_URI = f"http://localhost:{OAUTH_REDIRECT_PORT}/callback"
@@ -88,58 +88,58 @@ STRAVA_TOKEN_URL = "https://www.strava.com/oauth/token"
 # Funny loading messages for different operations
 FUNNY_MESSAGES = {
     'connect': [
-        "Waking up the sleepy ibis...",
-        "Teaching the ibis to speak USB...",
-        "Bribing the ibis with virtual worms...",
-        "Convincing the ibis we're friends..."
+        "Waking up the sleepy frame...",
+        "Teaching the frame to speak USB...",
+        "Warming up the USB cable...",
+        "Convincing the frame we're friends..."
     ],
     'load_config': [
-        "Ibis is rummaging through its nest...",
-        "Reading the ibis's diary...",
-        "Asking the ibis what it remembers...",
-        "Ibis is checking its notes..."
+        "The frame is rummaging through its memory...",
+        "Reading the frame's diary...",
+        "Asking the frame what it remembers...",
+        "The frame is checking its notes..."
     ],
     'save_config': [
-        "Ibis is writing this down...",
-        "Teaching the ibis your WiFi password...",
-        "Ibis is taking notes (with its beak)...",
-        "Storing secrets in the ibis nest..."
+        "The frame is writing this down...",
+        "Teaching the frame your WiFi password...",
+        "The frame is taking notes...",
+        "Storing secrets in the frame..."
     ],
     'test_wifi': [
-        "Ibis is looking for the internet...",
-        "Ibis is sniffing for WiFi signals...",
-        "Teaching the ibis to connect to WiFi...",
-        "Ibis is trying to remember the password...",
-        "Checking if the internet has worms..."
+        "The frame is looking for the internet...",
+        "The frame is sniffing for WiFi signals...",
+        "Teaching the frame to connect to WiFi...",
+        "The frame is trying to remember the password...",
+        "Checking if the internet is home..."
     ],
     'fetch_strava': [
-        "Ibis is stalking your Strava profile...",
-        "Ibis is counting your kilometers...",
-        "Ibis is judging your running pace...",
+        "The frame is stalking your Strava profile...",
+        "The frame is counting your kilometers...",
+        "The frame is judging your running pace...",
         "Fetching your athletic achievements...",
-        "Ibis is very impressed with your stats...",
+        "The frame is very impressed with your stats...",
         "Downloading proof of your fitness..."
     ],
     'update_display': [
-        "Ibis is pecking at the screen...",
-        "Ibis is painting with e-ink...",
-        "Ibis is doing its screen dance...",
-        "Arranging pixels with beak precision...",
-        "Ibis is making art happen...",
-        "The ibis is very focused right now..."
+        "The frame is shuffling its pixels...",
+        "The frame is painting with e-ink...",
+        "The frame is doing its screen dance...",
+        "Arranging pixels with great precision...",
+        "The frame is making art happen...",
+        "The frame is very focused right now..."
     ],
     'wipe': [
-        "Ibis is forgetting everything...",
-        "Erasing the ibis's memories...",
-        "Ibis is having a fresh start...",
-        "Wiping the ibis's tiny brain clean...",
-        "Teaching the ibis to forget..."
+        "The frame is forgetting everything...",
+        "Erasing the frame's memories...",
+        "The frame is having a fresh start...",
+        "Wiping the frame's tiny brain clean...",
+        "Teaching the frame to forget..."
     ],
     'updating': [
-        "Updating the ibis's knowledge...",
-        "Teaching the ibis new tricks...",
-        "Ibis is learning your preferences...",
-        "Refreshing the ibis's memory..."
+        "Updating the frame's knowledge...",
+        "Teaching the frame new tricks...",
+        "The frame is learning your preferences...",
+        "Refreshing the frame's memory..."
     ]
 }
 
@@ -174,7 +174,7 @@ class OAuthCallbackHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-class IbisSetupWizard:
+class StravaframeSetupWizard:
     def __init__(self, root):
         self.root = root
         self.root.title(f"{APP_TITLE} v{APP_VERSION}")
@@ -231,7 +231,7 @@ class IbisSetupWizard:
         # Header
         header = tk.Frame(self.main_frame, bg=COLOR_BG)
         header.pack(fill=tk.X, pady=(0, 12))
-        tk.Label(header, text=f"{F} Ibis Setup {F}", font=('Segoe UI', 24, 'bold'),
+        tk.Label(header, text=f"{F} Stravaframe Setup {F}", font=('Segoe UI', 24, 'bold'),
                 bg=COLOR_BG, fg=COLOR_ACCENT).pack()
         
         # Step indicator
@@ -374,7 +374,7 @@ class IbisSetupWizard:
         tk.Label(content, text=f"Connect Your Board",
                 font=('Segoe UI', 16, 'bold'), bg=COLOR_CARD, fg=COLOR_ACCENT).pack(pady=(0, 8))
         
-        tk.Label(content, text="Plug in your Ibis board via USB and select the port below.",
+        tk.Label(content, text="Plug in your Stravaframe board via USB and select the port below.",
                 font=SUBTITLE_FONT, bg=COLOR_CARD, fg=SUBTITLE_COLOR).pack(pady=(0, 20))
         
         port_row = tk.Frame(content, bg=COLOR_CARD)
@@ -415,7 +415,7 @@ class IbisSetupWizard:
         tk.Label(content, text=f"{F} WiFi Settings {F}",
                 font=('Segoe UI', 16, 'bold'), bg=COLOR_CARD, fg=COLOR_ACCENT).pack(pady=(0, 8))
         
-        tk.Label(content, text="Enter your home WiFi so Ibis can connect to the internet.*",
+        tk.Label(content, text="Enter your home WiFi so Stravaframe can connect to the internet.*",
                 font=SUBTITLE_FONT, bg=COLOR_CARD, fg=SUBTITLE_COLOR).pack(pady=(0, 20))
         
         form = tk.Frame(content, bg=COLOR_CARD)
@@ -494,14 +494,14 @@ class IbisSetupWizard:
         token_section = tk.Frame(content, bg=COLOR_CARD)
         token_section.pack(pady=(15, 0))
         
-        tk.Button(token_section, text="\U0001F511 Let Ibis In! \U0001F511", command=self.start_oauth_flow,
+        tk.Button(token_section, text="\U0001F511 Let Stravaframe In! \U0001F511", command=self.start_oauth_flow,
                  bg=COLOR_BTN_SUCCESS, fg=COLOR_BTN_TEXT, font=('Segoe UI', 12, 'bold'),
                  relief=tk.FLAT, padx=25, pady=10, cursor='hand2', highlightthickness=0).pack()
         
         # Checkmark right under the button
         if self.has_secret('refreshToken', self.refresh_token_var):
             saved = "" if self.refresh_token_var.get() else " (saved)"
-            tk.Label(token_section, text=f"\u2713 The Ibis has Strava access!{saved}", bg=COLOR_CARD,
+            tk.Label(token_section, text=f"\u2713 Stravaframe has Strava access!{saved}", bg=COLOR_CARD,
                     fg=COLOR_SUCCESS, font=('Segoe UI', 11, 'bold')).pack(pady=(8, 0))
     
     # ==================== STEP 4: PERSONALIZE ====================
@@ -697,7 +697,7 @@ class IbisSetupWizard:
             popup.destroy()
             self.root.destroy()
         
-        close_btn = tk.Button(btn_frame, text="\u2716  Close Ibis Setup  \u2716", command=close_app,
+        close_btn = tk.Button(btn_frame, text="\u2716  Close Stravaframe Setup  \u2716", command=close_app,
                              bg=COLOR_BTN_DANGER, fg=COLOR_BTN_TEXT, 
                              font=('Segoe UI', 12, 'bold'),
                              relief=tk.FLAT, padx=20, pady=12, cursor='hand2', highlightthickness=0,
@@ -708,7 +708,7 @@ class IbisSetupWizard:
             popup.destroy()
             self.show_step(self.current_step)
         
-        back_btn = tk.Button(btn_frame, text=f"{F}  Go back to Ibis Setup  {F}", command=go_back,
+        back_btn = tk.Button(btn_frame, text=f"{F}  Go back to Stravaframe Setup  {F}", command=go_back,
                             bg=COLOR_BTN_SECONDARY, fg=COLOR_BTN_TEXT,
                             font=('Segoe UI', 11, 'bold'),
                             relief=tk.FLAT, padx=20, pady=10, cursor='hand2', highlightthickness=0,
@@ -773,9 +773,9 @@ class IbisSetupWizard:
         tk.Label(center, text=title, font=('Segoe UI', 16, 'bold'),
                 bg=COLOR_LOADING_BG, fg=COLOR_ACCENT).pack(pady=(0, 15))
         
-        self.feather_label = tk.Label(center, text=F, font=('Segoe UI', 12),
-                                      bg=COLOR_LOADING_BG, fg=COLOR_ACCENT)
-        self.feather_label.pack(pady=(0, 12))
+        self.progress_label = tk.Label(center, text=F, font=('Segoe UI', 12),
+                                       bg=COLOR_LOADING_BG, fg=COLOR_ACCENT)
+        self.progress_label.pack(pady=(0, 12))
         
         self.loading_msg = tk.Label(center, text=message, font=('Segoe UI', 11),
                                    bg=COLOR_LOADING_BG, fg=COLOR_SUCCESS, wraplength=400)
@@ -787,30 +787,30 @@ class IbisSetupWizard:
                     font=('Segoe UI', 11), bg=COLOR_LOADING_BG, fg=COLOR_TEXT,
                     justify=tk.CENTER).pack()
         
-        self.grow_feathers()
+        self.grow_icons()
         # Don't call update() here - it blocks the animation loop
         self.loading_overlay.update_idletasks()
     
-    def grow_feathers(self):
+    def grow_icons(self):
         try:
             if not self.loading_overlay or not self.loading_overlay.winfo_exists():
                 return
             
-            current = self.feather_label.cget('text')
-            # Keep adding feathers up to 15, then cycle back to 1
+            current = self.progress_label.cget('text')
+            # Keep adding icons up to 15, then cycle back to 1
             # This ensures continuous animation that stays within the box
             if len(current) < 15:
-                self.feather_label.config(text=current + F)
+                self.progress_label.config(text=current + F)
             else:
-                self.feather_label.config(text=F)
+                self.progress_label.config(text=F)
             
             # Always reschedule the next animation frame
-            self.loading_animation_id = self.loading_overlay.after(150, self.grow_feathers)
+            self.loading_animation_id = self.loading_overlay.after(150, self.grow_icons)
         except Exception as e:
             print(f"Animation error (continuing): {e}")
             # Even on error, try to reschedule
             if self.loading_overlay and self.loading_overlay.winfo_exists():
-                self.loading_animation_id = self.loading_overlay.after(150, self.grow_feathers)
+                self.loading_animation_id = self.loading_overlay.after(150, self.grow_icons)
     
     def update_loading(self, message):
         if self.loading_overlay and self.loading_overlay.winfo_exists():
@@ -819,7 +819,7 @@ class IbisSetupWizard:
             self.loading_overlay.update_idletasks()
             # Ensure animation is still running
             if not self.loading_animation_id or self.loading_animation_id not in self.loading_overlay.tk.call('after', 'info'):
-                self.grow_feathers()
+                self.grow_icons()
     
     def hide_loading(self):
         if self.loading_animation_id and self.loading_overlay:
@@ -834,7 +834,7 @@ class IbisSetupWizard:
     def get_funny_message(self, category):
         if category in FUNNY_MESSAGES:
             return random.choice(FUNNY_MESSAGES[category])
-        return "Ibis is doing ibis things..."
+        return "The frame is doing frame things..."
     
     # ==================== SAVED SECRETS ====================
     def has_secret(self, key, var):
@@ -1385,18 +1385,18 @@ class IbisSetupWizard:
         self.show_popup(f"{F} Strava Setup Guide",
             "1. Go to strava.com/settings/api and log in\n\n"
             "2. Click 'Create an App' (or 'My API Application')\n\n"
-            "3. In the 'Application Name' box, type 'Ibis Dash'\n"
+            "3. In the 'Application Name' box, type a name such as 'My Photo Frame'\n"
             "   Fill in the other fields as you please\n\n"
             "4. Set the 'Authorization Callback Domain'\n"
             "   box to: localhost and hit 'Save'\n\n"
             "5. Strava will now show your Client ID & Client Secret\n"
-            "   Enter these in Ibis Setup.\n\n"
-            "6. Then click 'Let Ibis In' to connect!")
+            "   Enter these in Stravaframe Setup.\n\n"
+            "6. Then click 'Let Stravaframe In' to connect!")
 
 
 def main():
     root = tk.Tk()
-    app = IbisSetupWizard(root)
+    app = StravaframeSetupWizard(root)
     root.mainloop()
 
 

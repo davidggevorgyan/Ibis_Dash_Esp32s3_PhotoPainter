@@ -16,7 +16,7 @@ static const size_t PASSWORD_LENGTH = 10;
 
 static DNSServer dns;
 static bool running = false;
-static char ssidName[10] = "";
+static char ssidName[sizeof("stravaframe-XXXX")] = "";
 static char password[PASSWORD_LENGTH + 1] = "";
 
 void hotspotStart() {
@@ -27,7 +27,7 @@ void hotspotStart() {
 
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
-  snprintf(ssidName, sizeof(ssidName), "ibis-%02X%02X", mac[4], mac[5]);
+  snprintf(ssidName, sizeof(ssidName), "stravaframe-%02X%02X", mac[4], mac[5]);
   // No look-alikes or wide letters; nothing that needs escaping in a Wi-Fi QR code.
   static const char ALPHABET[] = "abcdefghjknpqrstuvxyz23456789";
   for (size_t i = 0; i < PASSWORD_LENGTH; i++) password[i] = ALPHABET[esp_random() % (sizeof(ALPHABET) - 1)];

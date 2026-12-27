@@ -7,7 +7,7 @@ static const char SETTINGS_PAGE[] PROGMEM = R"HTML(<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ibis Dash</title>
+<title>Stravaframe</title>
 <style>
 body{font:16px/1.4 system-ui,sans-serif;margin:0 auto;max-width:28rem;padding:1rem;color:#111;background:#fff}
 h1{font-size:1.5rem}h2{font-size:1.1rem;margin-top:2rem}
@@ -20,7 +20,7 @@ a{color:#c4320a}
 </style>
 </head>
 <body>
-<h1>Ibis Dash</h1>
+<h1>Stravaframe</h1>
 <p id="msg" hidden></p>
 
 <form id="setup" hidden>
@@ -87,7 +87,7 @@ a{color:#c4320a}
 <p>Version <span id="version"></span></p>
 <button id="update">Check for update now</button>
 <form id="upload">
-<label for="firmware">Or upload a firmware file (ibis.bin)</label>
+<label for="firmware">Or upload a firmware file (stravaframe.bin)</label>
 <input id="firmware" type="file" accept=".bin" required>
 <button>Upload firmware</button>
 </form>
@@ -194,11 +194,11 @@ on('wifi', 'submit', async () => {
     say('Trying "' + ssid + '"... this page may lose contact for a moment.');
     const result = await wifiResult();
     if (result === 'ok') {
-      say('Connected to "' + ssid + '" and saved. Join that network and open http://ibis.local; the frame\'s KEY button shows the address.');
+      say('Connected to "' + ssid + '" and saved. Join that network and open http://stravaframe.local; the frame\'s KEY button shows the address.');
     } else if (result === 'failed') {
       say('Could not join "' + ssid + '". Check the name and password. Nothing was changed.');
     } else {
-      say('Lost contact with the frame. If the change worked, join "' + ssid + '" and open http://ibis.local (KEY shows the address). If not, the frame keeps the old network.');
+      say('Lost contact with the frame. If the change worked, join "' + ssid + '" and open http://stravaframe.local (KEY shows the address). If not, the frame keeps the old network.');
     }
   } finally {
     button.disabled = false;

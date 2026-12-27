@@ -1,6 +1,6 @@
 # Sourced by the other scripts.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TOOLS="${IBIS_TOOLS:-$HOME/.ibis-tools}"
+TOOLS="${STRAVAFRAME_TOOLS:-$HOME/.stravaframe-tools}"
 CLI="$TOOLS/arduino-cli"
 ESPTOOL_DIR="$TOOLS/esptool-macos-arm64"
 CORE_DIR="$TOOLS/data/packages/esp32/hardware/esp32/2.0.17"

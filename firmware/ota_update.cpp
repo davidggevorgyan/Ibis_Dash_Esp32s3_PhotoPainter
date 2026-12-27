@@ -50,7 +50,7 @@ static int httpGet(HTTPClient &http, WiFiClientSecure &client, const String &url
   client.setHandshakeTimeout(20);
   http.useHTTP10(true);
   http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
-  http.setUserAgent("ibis-dash");
+  http.setUserAgent("stravaframe");
   http.setConnectTimeout(10000);
   http.setTimeout(15000);
   if (!http.begin(client, url)) return -1;
@@ -101,7 +101,7 @@ static bool download(const String &tag, int attempt) {
   {
     WiFiClientSecure client;
     HTTPClient http;
-    int code = httpGet(http, client, base + "/ibis.bin.sha256");
+    int code = httpGet(http, client, base + "/stravaframe.bin.sha256");
     if (code != 200) {
       USBSerial.printf("[OTA] checksum request failed: %d\n", code);
       return false;
@@ -116,7 +116,7 @@ static bool download(const String &tag, int attempt) {
 
   WiFiClientSecure client;
   HTTPClient http;
-  int code = httpGet(http, client, base + "/ibis.bin");
+  int code = httpGet(http, client, base + "/stravaframe.bin");
   if (code != 200) {
     USBSerial.printf("[OTA] firmware request failed: %d\n", code);
     return false;

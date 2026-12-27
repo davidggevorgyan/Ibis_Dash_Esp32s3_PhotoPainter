@@ -160,7 +160,7 @@ private:
         !originAllowed(headerValue(head, "origin"), host)) {
       return refuse("403 Forbidden", "{\"error\":\"Forbidden\"}");
     }
-    if (!authSessionValid(cookieValue(headerValue(head, "cookie"), "ibis").c_str())) {
+    if (!authSessionValid(cookieValue(headerValue(head, "cookie"), "stravaframe").c_str())) {
       return refuse("401 Unauthorized", "{\"error\":\"Not logged in\"}");
     }
     char json[100];
@@ -256,7 +256,7 @@ static bool allowed() {
 }
 
 static bool loggedIn() {
-  return authSessionValid(cookieValue(server.header("Cookie").c_str(), "ibis").c_str());
+  return authSessionValid(cookieValue(server.header("Cookie").c_str(), "stravaframe").c_str());
 }
 
 static bool lockedOut() {
@@ -268,7 +268,7 @@ static bool lockedOut() {
 }
 
 static void startSession() {
-  server.sendHeader("Set-Cookie", "ibis=" + authStartSession() + "; HttpOnly; SameSite=Strict; Path=/");
+  server.sendHeader("Set-Cookie", "stravaframe=" + authStartSession() + "; HttpOnly; SameSite=Strict; Path=/");
   replyOk();
 }
 
@@ -306,7 +306,7 @@ static void postLogin() {
 
 static void postLogout() {
   authEndSession();
-  server.sendHeader("Set-Cookie", "ibis=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0");
+  server.sendHeader("Set-Cookie", "stravaframe=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0");
   replyOk();
 }
 
@@ -513,10 +513,10 @@ void webStart() {
     routesAdded = true;
   }
   server.begin();
-  if (MDNS.begin("ibis")) MDNS.addService("http", "tcp", 80);
+  if (MDNS.begin("stravaframe")) MDNS.addService("http", "tcp", 80);
   running = true;
   const IPAddress ip = hotspotRunning() ? WiFi.softAPIP() : WiFi.localIP();
-  USBSerial.printf("[web] settings page at http://ibis.local and http://%s, free heap %u\n",
+  USBSerial.printf("[web] settings page at http://stravaframe.local and http://%s, free heap %u\n",
                    ip.toString().c_str(), ESP.getFreeHeap());
 }
 

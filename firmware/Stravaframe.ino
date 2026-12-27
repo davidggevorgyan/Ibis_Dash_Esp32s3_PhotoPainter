@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════════════════════════╗
-// ║                    🦤 IBIS DASH - USER READY VERSION 🦤                      ║
+// ║                       STRAVAFRAME - USER READY VERSION                       ║
 // ║                                                                              ║
 // ║  VERSION 5.1 - SMART REFRESH + CYCLING SPORTS                                ║
 // ║  • NEW: No unnecessary screen redraws (only draws when data changes)         ║
@@ -7,7 +7,7 @@
 // ║  • NEW: Cycling mode auto-includes all Strava ride variants                  ║
 // ║  • NEW: Cycling shows Average Speed instead of Pace                          ║
 // ║  • USB Composite Device (CDC + HID) prevents PC power management             ║
-// ║  • Board identifies as "Ibis Dash" in Device Manager!                        ║
+// ║  • Board identifies as "Stravaframe" in Device Manager!                      ║
 // ║  • NEVER sleeps on USB - foolproof triple verification                       ║
 // ║  • Ignores false low battery readings on USB                                 ║
 // ║                                                                              ║
@@ -20,18 +20,19 @@
 // ║     shows Average Speed (km/h) instead of Pace.                              ║
 // ║                                                                              ║
 // ║  This version has NO personal credentials - ready for end users!             ║
-// ║  All configuration is stored in NVS (flash) and set via Ibis Setup app.      ║
+// ║  All configuration is stored in NVS (flash) and set via the settings page    ║
+// ║  or the Stravaframe Setup app.                                               ║
 // ║                                                                              ║
 // ║  FIRST TIME SETUP:                                                           ║
 // ║  1. Upload this sketch to your ESP32-S3-PhotoPainter                         ║
-// ║  2. You'll see the setup screen with ibis logos                              ║
-// ║  3. Connect board with USB-C and open the Ibis Setup app                     ║
+// ║  2. You'll see the setup screen                                              ║
+// ║  3. Press KEY, or connect USB-C and open the Stravaframe Setup app           ║
 // ║  4. Configure WiFi + Strava and save                                         ║
 // ║  5. The board becomes a Strava dashboard!                                    ║
 // ║                                                                              ║
 // ║  USB IDENTITY (how PCs see this board):                                      ║
-// ║  • Product Name: "Ibis Dash"                                                 ║
-// ║  • Manufacturer: "Ibis"                                                      ║
+// ║  • Product Name: "Stravaframe"                                               ║
+// ║  • Manufacturer: "Stravaframe"                                               ║
 // ║  • Shows as composite device: USBSerial Port + HID                           ║
 // ║  • PCs will NOT aggressively power-manage this device                        ║
 // ║                                                                              ║
@@ -57,7 +58,7 @@
 #include <SPI.h>
 #include <GxEPD2_7C.h>
 
-#include "ibis_fonts.h"
+#include "screen_fonts.h"
 
 #include <Wire.h>
 #include "XPowersLib.h"
@@ -71,7 +72,7 @@
 #include <vector>
 #include <Preferences.h>
 
-// USB Composite Device - Makes board identify as "Ibis Dash" to PCs
+// USB Composite Device - Makes board identify as "Stravaframe" to PCs
 // CDC (serial) + HID (prevents aggressive USB power management)
 #include "USB.h"
 #include "USBHID.h"
@@ -83,8 +84,6 @@
 // in this sketch uses USBSerial so it goes through the USB COM port.
 USBCDC USBSerial;
 
-// Include the ibis logo data (place ibis_logos.h in same folder as this .ino)
-#include "ibis_logos.h"
 #include "ota_update.h"
 #include "settings_logic.h"
 #include "settings_store.h"
@@ -209,7 +208,7 @@ EpdDisplay display(GxEPD2_730c_GDEP073E01(EPD_CS, EPD_DC, EPD_RST, EPD_BUSY));
 // This is intentionally a no-op: it never sends reports, it just exists
 // so Windows treats the whole USB composite as a HID device and refuses
 // to power-manage it aggressively (Windows never suspends keyboards/mice/HID)
-static const uint8_t ibisHidReportDescriptor[] = {
+static const uint8_t hidReportDescriptor[] = {
   0x06, 0x00, 0xFF,  // Usage Page (Vendor Defined 0xFF00)
   0x09, 0x01,        // Usage (Vendor Usage 1)
   0xA1, 0x01,        // Collection (Application)
@@ -223,10 +222,10 @@ static const uint8_t ibisHidReportDescriptor[] = {
 };
 
 // HID device instance
-USBHID ibishid;
+USBHID usbHid;
 bool usbCompositeStarted = false;
 
-// ===== USER CONFIGURATION (loaded from NVS, set via Ibis Setup app) =====
+// ===== USER CONFIGURATION (loaded from NVS, set via the page or setup app) =====
 // These start BLANK - user must configure via app
 String WIFI_SSID = "";
 String WIFI_PASS = "";
@@ -646,13 +645,13 @@ void printBatteryStatus() {
 // SECTION 10: USB COMPOSITE DEVICE INITIALIZATION
 // =============================================================================
 
-class IbisDummyHID : public USBHIDDevice {
+class DummyHID : public USBHIDDevice {
 public:
-  IbisDummyHID() {}
+  DummyHID() {}
   
   uint16_t _onGetDescriptor(uint8_t* buffer) {
-    memcpy(buffer, ibisHidReportDescriptor, sizeof(ibisHidReportDescriptor));
-    return sizeof(ibisHidReportDescriptor);
+    memcpy(buffer, hidReportDescriptor, sizeof(hidReportDescriptor));
+    return sizeof(hidReportDescriptor);
   }
   
   void _onOutput(uint8_t report_id, const uint8_t* buffer, uint16_t len) {
@@ -660,16 +659,16 @@ public:
   }
 };
 
-IbisDummyHID ibisDummyDevice;
+DummyHID dummyHidDevice;
 
 void initUSBComposite() {
-  USB.productName("Ibis Dash");
-  USB.manufacturerName("Ibis");
+  USB.productName("Stravaframe");
+  USB.manufacturerName("Stravaframe");
   USB.VID(0x303A);
   USB.PID(0x8001);
   
-  ibishid.addDevice(&ibisDummyDevice, sizeof(ibisHidReportDescriptor));
-  ibishid.begin();
+  usbHid.addDevice(&dummyHidDevice, sizeof(hidReportDescriptor));
+  usbHid.begin();
   
   USBSerial.begin();
   USBSerial.setTxTimeoutMs(0);
@@ -732,43 +731,6 @@ void blinkLED(int times) {
 
 
 // =============================================================================
-// SECTION 12: DRAW IBIS LOGO FUNCTION
-// =============================================================================
-
-void drawIbisLogo(int x, int y, const uint8_t* logoData, uint16_t w, uint16_t h) {
-  for (uint16_t row = 0; row < h; row++) {
-    for (uint16_t col = 0; col < w; col += 2) {
-      uint16_t byteIndex = (row * w + col) / 2;
-      uint8_t packedByte = pgm_read_byte(&logoData[byteIndex]);
-      
-      uint8_t pixel1 = (packedByte >> 4) & 0x0F;
-      uint8_t pixel2 = packedByte & 0x0F;
-      
-      uint16_t color1, color2;
-      
-      switch(pixel1) {
-        case 0: color1 = GxEPD_BLACK; break;
-        case 4: color1 = GxEPD_RED; break;
-        default: color1 = GxEPD_WHITE; break;
-      }
-      switch(pixel2) {
-        case 0: color2 = GxEPD_BLACK; break;
-        case 4: color2 = GxEPD_RED; break;
-        default: color2 = GxEPD_WHITE; break;
-      }
-      
-      if (color1 != GxEPD_WHITE) {
-        display.drawPixel(x + col, y + row, color1);
-      }
-      if (col + 1 < w && color2 != GxEPD_WHITE) {
-        display.drawPixel(x + col + 1, y + row, color2);
-      }
-    }
-  }
-}
-
-
-// =============================================================================
 // SECTION 13: SETUP SCREEN (shown when not configured)
 // =============================================================================
 
@@ -799,21 +761,14 @@ void drawSetupScreen() {
     
     int16_t tx, ty;
     uint16_t tw, th;
-    String headerText = "IBIS SETUP";
+    String headerText = "STRAVAFRAME SETUP";
     display.getTextBounds(headerText, 0, 0, &tx, &ty, &tw, &th);
     display.setCursor((W - tw) / 2, 55);
     display.print(headerText);
     
-    int logoY = 100;
-    int logoSpacing = 60;
-    int logo1X = (W / 2) - IBIS_LOGO_CENTERED_WIDTH - (logoSpacing / 2);
-    int logo2X = (W / 2) + (logoSpacing / 2);
-    
-    drawIbisLogo(logo1X, logoY, ibis_logo_centered, IBIS_LOGO_CENTERED_WIDTH, IBIS_LOGO_CENTERED_HEIGHT);
-    drawIbisLogo(logo2X, logoY, ibis_logo_cycle, IBIS_LOGO_CYCLE_WIDTH, IBIS_LOGO_CYCLE_HEIGHT);
-    
-    int textStartY = logoY + IBIS_LOGO_CENTERED_HEIGHT + 70;
-    int lineSpacing = 45;
+    // Three lines centred below the header bar.
+    int textStartY = 235;
+    int lineSpacing = 55;
     
     display.setFont(&fonnts_com_Maison_Neue_Bold18pt7b);
     display.setTextColor(GxEPD_BLACK);
@@ -1149,7 +1104,7 @@ void fetchStravaData() {
     timeHours = 0;
     activitiesCount = 0;
     lastTitle = "No Strava";
-    lastLine = "Configure in Ibis Setup app";
+    lastLine = "Configure in Stravaframe Setup app";
     lastPolyline = "";
     return;
   }
@@ -2008,7 +1963,7 @@ void updateDisplayOnly() {
 
 
 // =============================================================================
-// SECTION 18: SERIAL COMMAND HANDLER (for Ibis Setup app)
+// SECTION 18: SERIAL COMMAND HANDLER (for Stravaframe Setup app)
 // =============================================================================
 
 void handleSerialCommands() {
@@ -2148,7 +2103,7 @@ void processSerialCommand(String command) {
   else if (command == "PING") {
     // No reply while an update downloads: download() does not read serial.
     USBSerial.println("PONG");
-    USBSerial.println("IBIS_DASH_V51");
+    USBSerial.println("STRAVAFRAME_V51");
   }
   else if (command.length() > 0) {
     USBSerial.print("Unknown command: ");
@@ -2179,7 +2134,7 @@ void sendCurrentConfig() {
   doc["configured"]    = s.ssid.length() > 0;
   doc["hasStrava"]     = s.clientId.length() > 0;
   doc["firmwareVersion"] = "5.1";
-  doc["usbIdentity"]   = "Ibis Dash";
+  doc["usbIdentity"]   = "Stravaframe";
   
   String output;
   serializeJson(doc, output);
@@ -2259,12 +2214,13 @@ void showSettingsScreen() {
   
   String last = authHasPassword() ? String("Password is set") : "Code: " + authNewSetupCode();
   if (hotspotRunning()) {
+    // The text column is too narrow for a "Wi-Fi: " label before the name.
     qrScreenShow("WIFI:T:WPA;S:" + hotspotSsid() + ";P:" + hotspotPassword() + ";;",
-                 "Wi-Fi: " + hotspotSsid(), "Pass: " + hotspotPassword(), last, "http://192.168.4.1");
+                 hotspotSsid(), "Pass: " + hotspotPassword(), last, "http://192.168.4.1");
   } else {
     const String url = "http://" + WiFi.localIP().toString();
-    // The text column fits "http://255.255.255.255" only without the "or".
-    qrScreenShow(url, "http://ibis.local or", url, last);
+    // The text column has no room for "http://" before the name, or "or" after the IP.
+    qrScreenShow(url, "stravaframe.local or", url, last);
   }
   epd_wait_busy();
   
@@ -2614,8 +2570,8 @@ void setup() {
   analogSetAttenuation(ADC_11db);
   
   USBSerial.println("\n======================================================================");
-  USBSerial.println("              IBIS DASH V5.1 - Smart Refresh + Cycling");
-  USBSerial.println("              Board identifies as: Ibis Dash (CDC+HID)");
+  USBSerial.println("              STRAVAFRAME V5.1 - Smart Refresh + Cycling");
+  USBSerial.println("              Board identifies as: Stravaframe (CDC+HID)");
   USBSerial.println("======================================================================");
   USBSerial.print("Configured: "); USBSerial.println(isConfigured ? "YES" : "NO");
   USBSerial.print("Boot count: "); USBSerial.println(bootCount);
@@ -2825,7 +2781,7 @@ void loop() {
       
     } else {
       if (usbDisconnectCount > 0) {
-        USBSerial.print("[Ibis Dash] USB reconnected (was at ");
+        USBSerial.print("[Stravaframe] USB reconnected (was at ");
         USBSerial.print(usbDisconnectCount);
         USBSerial.println("/10) - staying awake");
         usbDisconnectCount = 0;

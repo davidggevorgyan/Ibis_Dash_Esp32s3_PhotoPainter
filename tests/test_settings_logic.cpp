@@ -51,8 +51,8 @@ int main() {
   assert(!validNumbers(1000, 12, 3));
 
   auto state = [](const std::string &r) { return requestState(r.data(), r.size()); };
-  assert(state("GET / HTTP/1.1\r\nHost: ibis.local\r\n\r\n") == REQUEST_READY);
-  assert(state("GET / HTTP/1.1\r\nHost: ibis.local\r\n") == REQUEST_INCOMPLETE);
+  assert(state("GET / HTTP/1.1\r\nHost: stravaframe.local\r\n\r\n") == REQUEST_READY);
+  assert(state("GET / HTTP/1.1\r\nHost: stravaframe.local\r\n") == REQUEST_INCOMPLETE);
   assert(state("POST /a HTTP/1.1\r\nContent-Length: 3\r\n\r\nab") == REQUEST_INCOMPLETE);
   assert(state("POST /a HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc") == REQUEST_READY);
   assert(state("POST /a HTTP/1.1\r\ncontent-length: 2048\r\n\r\n") == REQUEST_INCOMPLETE);
@@ -80,28 +80,28 @@ int main() {
   assert(state("POST /api/update/uploads HTTP/1.1\r\nContent-Length: 2049\r\n\r\n") == REQUEST_TOO_LARGE);
   assert(state("POST /api/settings HTTP/1.1\r\nContent-Length: 2049\r\n\r\n") == REQUEST_TOO_LARGE);
 
-  assert(headerValue("GET / HTTP/1.1\r\nHOST:  ibis.local \r\n\r\n", "host") == "ibis.local");
-  assert(headerValue("GET / HTTP/1.1\r\nX-Host: a\r\nCookie: ibis=1\r\n\r\n", "host") == "");
-  assert(headerValue("GET / HTTP/1.1\r\nX-Host: a\r\nCookie: ibis=1\r\n\r\n", "cookie") == "ibis=1");
+  assert(headerValue("GET / HTTP/1.1\r\nHOST:  stravaframe.local \r\n\r\n", "host") == "stravaframe.local");
+  assert(headerValue("GET / HTTP/1.1\r\nX-Host: a\r\nCookie: stravaframe=1\r\n\r\n", "host") == "");
+  assert(headerValue("GET / HTTP/1.1\r\nX-Host: a\r\nCookie: stravaframe=1\r\n\r\n", "cookie") == "stravaframe=1");
 
-  assert(hostAllowed("ibis.local", "10.0.0.5"));
-  assert(hostAllowed("IBIS.local:80", "10.0.0.5"));
+  assert(hostAllowed("stravaframe.local", "10.0.0.5"));
+  assert(hostAllowed("STRAVAframe.local:80", "10.0.0.5"));
   assert(hostAllowed("10.0.0.5", "10.0.0.5"));
   assert(hostAllowed("192.168.4.1", "0.0.0.0"));
   assert(!hostAllowed("evil.example", "10.0.0.5"));
-  assert(!hostAllowed("ibis.local.evil.example", "10.0.0.5"));
+  assert(!hostAllowed("stravaframe.local.evil.example", "10.0.0.5"));
   assert(!hostAllowed("", "10.0.0.5"));
 
-  assert(originAllowed("", "ibis.local"));
-  assert(originAllowed("http://ibis.local", "ibis.local"));
-  assert(!originAllowed("http://evil.example", "ibis.local"));
-  assert(!originAllowed("null", "ibis.local"));
-  assert(!originAllowed("https://ibis.local", "ibis.local"));
+  assert(originAllowed("", "stravaframe.local"));
+  assert(originAllowed("http://stravaframe.local", "stravaframe.local"));
+  assert(!originAllowed("http://evil.example", "stravaframe.local"));
+  assert(!originAllowed("null", "stravaframe.local"));
+  assert(!originAllowed("https://stravaframe.local", "stravaframe.local"));
 
-  assert(cookieValue("ibis=abc", "ibis") == "abc");
-  assert(cookieValue("a=1; ibis=abc; b=2", "ibis") == "abc");
-  assert(cookieValue("xibis=abc", "ibis") == "");
-  assert(cookieValue("", "ibis") == "");
+  assert(cookieValue("stravaframe=abc", "stravaframe") == "abc");
+  assert(cookieValue("a=1; stravaframe=abc; b=2", "stravaframe") == "abc");
+  assert(cookieValue("xstravaframe=abc", "stravaframe") == "");
+  assert(cookieValue("", "stravaframe") == "");
 
   assert(constantTimeEquals("abc", "abc", 3));
   assert(!constantTimeEquals("abc", "abd", 3));

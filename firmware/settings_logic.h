@@ -163,7 +163,7 @@ inline std::string headerValue(const std::string &head, const std::string &name)
 inline bool hostAllowed(const std::string &host, const std::string &ip) {
   std::string h = lowercase(host);
   if (h.size() > 3 && h.compare(h.size() - 3, 3, ":80") == 0) h.erase(h.size() - 3);
-  return !h.empty() && (h == "ibis.local" || h == ip || h == "192.168.4.1");
+  return !h.empty() && (h == "stravaframe.local" || h == ip || h == "192.168.4.1");
 }
 
 inline bool originAllowed(const std::string &origin, const std::string &host) {

@@ -12,7 +12,7 @@ port() {
   echo "${ports[0]}"
 }
 
-for f in "$ROOT/build/boot_app0.bin" "$ROOT/build/ibis.bin"; do
+for f in "$ROOT/build/boot_app0.bin" "$ROOT/build/stravaframe.bin"; do
   [ -f "$f" ] || { echo "missing $f; run tools/build.sh first" >&2; exit 1; }
 done
 
@@ -22,4 +22,4 @@ p="$(port)"
 sleep 3
 p="$(port)"
 "$ESPTOOL" --chip esp32s3 --port "$p" --before no-reset --after watchdog-reset \
-  write-flash 0xe000 "$ROOT/build/boot_app0.bin" 0x10000 "$ROOT/build/ibis.bin"
+  write-flash 0xe000 "$ROOT/build/boot_app0.bin" 0x10000 "$ROOT/build/stravaframe.bin"

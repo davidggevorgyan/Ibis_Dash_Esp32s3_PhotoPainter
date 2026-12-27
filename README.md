@@ -1,7 +1,8 @@
-# Ibis Dash
+# Stravaframe
 
 A Strava dashboard for the Waveshare ESP32-S3-PhotoPainter colour e-paper frame, with
-automatic firmware updates from GitHub releases.
+automatic firmware updates from GitHub releases. Based on
+[Ibis Dash](https://github.com/ibisette/Ibis_Dash_Esp32s3_PhotoPainter).
 
 It shows distance, time, activity count, your latest route and progress toward a yearly
 goal, and runs from the battery between refreshes.
@@ -18,8 +19,9 @@ goal, and runs from the battery between refreshes.
 2. Choose the board settings below.
 3. Upload any sketch (Blink is fine) once. This writes the bootloader and partition table.
 4. Run the build and flash commands under [Building and updating](#building-and-updating).
-5. Open the setup app (`app/Ibis.exe` on Windows, source in `app/Ibis.py`), connect over
-   USB and enter your Wi-Fi and Strava details.
+5. Press KEY and follow the screen with your phone, or run the setup app
+   (`python3 app/stravaframe.py`, needs `pyserial`), connect over USB and enter your Wi-Fi
+   and Strava details.
 
 | Setting | Value |
 |---------|-------|
@@ -32,8 +34,8 @@ goal, and runs from the battery between refreshes.
 
 ## Building and updating
 
-    tools/setup.sh          # once: pinned tools into ~/.ibis-tools
-    tools/build.sh 1.0.0    # build/ibis.bin
+    tools/setup.sh          # once: pinned tools into ~/.stravaframe-tools
+    tools/build.sh 1.0.0    # build/stravaframe.bin
     tools/flash.sh          # install over USB (keeps your settings)
 
 The scripts run on macOS (Apple Silicon); `setup.sh` and `build.sh` also run on x86-64
@@ -50,7 +52,7 @@ after two failures. A build made without a version number never updates itself.
 While plugged in, the frame checks when it refreshes (BOOT button) or on the serial
 command `OTA_CHECK`.
 
-You can also upload an `ibis.bin` on the settings page, while the frame is on your Wi-Fi
+You can also upload a `stravaframe.bin` on the settings page, while the frame is on your Wi-Fi
 and on USB power or at least 40% battery. It is tried and rolled back in the same way. Only
 upload firmware built from this project.
 
@@ -84,7 +86,7 @@ See the [quick start guide](docs/QUICKSTART.md) for battery life and the battery
 
 ## Credits
 
-- Based on [ibisette/Ibis_Dash_Esp32s3_PhotoPainter](https://github.com/ibisette/Ibis_Dash_Esp32s3_PhotoPainter),
+- Based on Ibis Dash, [ibisette/Ibis_Dash_Esp32s3_PhotoPainter](https://github.com/ibisette/Ibis_Dash_Esp32s3_PhotoPainter),
   the source of the dashboard and setup app.
 - Inspired by [aitjcize/esp32-photoframe](https://github.com/aitjcize/esp32-photoframe)
   (web-based settings) and [falconphysics/MessageBoard](https://github.com/falconphysics/MessageBoard)
