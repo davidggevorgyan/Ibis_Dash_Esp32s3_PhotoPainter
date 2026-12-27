@@ -330,6 +330,7 @@ static void getSettings() {
   doc["sport"] = s.sport;
   doc["title"] = s.title;
   doc["goal"] = s.goal;
+  doc["units"] = s.units;
   doc["refreshHours"] = s.refreshHours;
   doc["trackPeriod"] = s.trackPeriod;
   doc["layout"] = s.layout;
@@ -362,6 +363,7 @@ static void postSettings() {
   if (server.hasArg("title")) s.title = server.arg("title");
   if (server.hasArg("sport")) s.sport = server.arg("sport");
   if (server.hasArg("goal")) s.goal = server.arg("goal").toFloat();
+  if (server.hasArg("units")) s.units = server.arg("units");
   if (server.hasArg("refreshHours")) s.refreshHours = server.arg("refreshHours").toInt();
   if (server.hasArg("trackPeriod")) s.trackPeriod = server.arg("trackPeriod").toInt();
   if (server.hasArg("layout")) s.layout = server.arg("layout");
@@ -378,7 +380,7 @@ static void postSettings() {
   bool credentialsChanged = s.clientId != saved.clientId || s.clientSecret.length() > 0 || s.refreshToken.length() > 0;
   bool changed = credentialsChanged || s.name != saved.name || s.title != saved.title || s.sport != saved.sport ||
                  s.goal != saved.goal || s.refreshHours != saved.refreshHours || s.trackPeriod != saved.trackPeriod ||
-                 s.layout != saved.layout;
+                 s.layout != saved.layout || s.units != saved.units;
   if (changed) {
     const String problem = settingsSave(s);
     if (problem.length() > 0) return fail(400, problem);

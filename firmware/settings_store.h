@@ -3,7 +3,8 @@
 
 struct Settings {
   String ssid, wifiPassword, clientId, clientSecret, refreshToken, name, sport, title;
-  float goal;
+  float goal;    // kilometres
+  String units;  // "km" or "mi", for what is shown
   int refreshHours;
   int trackPeriod;
   String layout;  // id from layout_logic.h

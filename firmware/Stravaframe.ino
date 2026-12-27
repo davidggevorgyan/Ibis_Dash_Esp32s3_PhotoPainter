@@ -243,6 +243,7 @@ float YEARLY_GOAL = 1000.0;
 int REFRESH_HOURS = 12;          // Refresh interval in hours
 int TRACK_PERIOD = TRACK_YEARLY; // 0=yearly, 1=monthly, 2=weekly
 String LAYOUT = "classic";       // id from layout_logic.h
+String UNITS = "km";             // "km" or "mi", for the dashboard only
 
 // Runtime state
 String accessToken = "";
@@ -296,6 +297,7 @@ void loadConfiguration() {
   REFRESH_HOURS = s.refreshHours;
   TRACK_PERIOD = s.trackPeriod;
   LAYOUT = s.layout;
+  UNITS = s.units;
   
   // Determine if board is configured (has WiFi credentials)
   isConfigured = (WIFI_SSID.length() > 0);
@@ -1439,8 +1441,8 @@ DashboardData dashboardData() {
   data.classicHeader = classicTitle(CUSTOM_TITLE.c_str(), USER_NAME.c_str(), TRACK_PERIOD, dashYear, dashMonth, dashWeek);
   data.lowBattery = lowBatteryMode;
   data.sport = SPORT_TYPE.c_str();
-  data.km = kmDone;
-  data.goalKm = YEARLY_GOAL;
+  data.distance = kmDone;
+  data.goal = YEARLY_GOAL;
   struct tm now;
   if (getLocalTime(&now, 0)) {
     data.target = targetShare(TRACK_PERIOD, now.tm_year + 1900, now.tm_mon + 1, now.tm_mday, now.tm_yday, now.tm_wday);
@@ -1449,9 +1451,10 @@ DashboardData dashboardData() {
   data.count = activitiesCount;
   data.date = lastDateStr.c_str();
   data.note = lastTitle.c_str();
-  data.lastKm = lastDistKm;
+  data.lastDistance = lastDistKm;
   data.lastSeconds = lastMovingSecs;
-  data.lastSpeedKph = lastAvgSpeedKph;
+  data.lastSpeed = lastAvgSpeedKph;
+  if (UNITS == "mi") data.useMiles();
   data.route = decodePolyline(lastPolyline.c_str());
 
   char status[40];

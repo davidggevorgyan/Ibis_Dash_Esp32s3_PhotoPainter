@@ -155,7 +155,10 @@ p.help{margin:12px 0 0}
 <label for="sport">Sport</label>
 <select id="sport"><option>Run</option><option>Ride</option><option>Swim</option><option>Hike</option><option>Walk</option></select>
 </div><div>
-<label for="goal">Goal (km)</label><input id="goal" type="number" min="1" max="100000" step="any" required>
+<label for="goal" id="goalLabel">Goal (km)</label><input id="goal" type="number" min="1" max="100000" step="any" required>
+</div><div>
+<label for="units">Units</label>
+<select id="units"><option value="km">Kilometres</option><option value="mi">Miles</option></select>
 </div><div>
 <label for="trackPeriod">Tracking period</label>
 <select id="trackPeriod"><option value="0">Year</option><option value="1">Month</option><option value="2">Week</option></select>
@@ -239,8 +242,25 @@ p.help{margin:12px 0 0}
 
 <script>
 const $ = id => document.getElementById(id);
-const FIELDS = ['name','title','sport','goal','trackPeriod','refreshHours','clientID'];
+const FIELDS = ['name','title','sport','units','trackPeriod','refreshHours','clientID'];
 const SECRETS = ['clientSecret'];
+
+// The frame always stores the goal in km; keeping that value here makes switching units lossless.
+let goalKm = '';
+const kmPerUnit = () => $('units').value === 'mi' ? 1.609344 : 1;
+
+function showGoal() {
+  const miles = $('units').value === 'mi';
+  $('goalLabel').textContent = miles ? 'Goal (miles)' : 'Goal (km)';
+  $('goal').min = miles ? 0.7 : 1;
+  $('goal').max = miles ? 62137 : 100000;
+  $('goal').value = goalKm === '' ? '' : Math.round(goalKm / kmPerUnit() * 10) / 10;
+}
+
+$('goal').addEventListener('input', () => {
+  goalKm = $('goal').value === '' ? '' : $('goal').value * kmPerUnit();
+});
+$('units').addEventListener('change', showGoal);
 for (const input of document.querySelectorAll('input[type=password]')) {
   const field = document.createElement('div');
   field.className = 'secret-field';
@@ -344,6 +364,8 @@ async function load() {
     return label;
   }));
   for (const id of FIELDS) $(id).value = s[id];
+  goalKm = s.goal;
+  showGoal();
   for (const id of SECRETS) $(id).value = '';
   $('ssid').value = s.ssid;
   $('wifipw').value = '';
@@ -360,7 +382,7 @@ async function saveLayout() {
 }
 
 async function save() {
-  const data = {};
+  const data = {goal: goalKm};
   for (const id of FIELDS.concat(SECRETS)) data[id] = $(id).value;
   await api('POST', '/api/settings', data);
   await load();

@@ -80,6 +80,9 @@ inline bool validSport(const std::string &s) {
   return s == "Run" || s == "Ride" || s == "Swim" || s == "Hike" || s == "Walk";
 }
 
+inline bool validUnits(const std::string &units) { return units == "km" || units == "mi"; }
+
+// goal is always in kilometres, whatever the units.
 inline bool validNumbers(float goal, int refreshHours, int trackPeriod) {
   return goal > 0 && goal <= 100000 && refreshHours >= 1 && refreshHours <= 168 && trackPeriod >= 0 && trackPeriod <= 2;
 }

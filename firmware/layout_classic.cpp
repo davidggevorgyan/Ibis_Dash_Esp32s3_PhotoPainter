@@ -84,10 +84,10 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
   const GFXfont &small = FreeSansBold9pt7b;
 
   // Progress bar stops at 100%. Past the goal it stands for the distance done instead.
-  float pct = (data.goalKm > 0) ? (data.km / data.goalKm) : 0;
+  float pct = (data.goal > 0) ? (data.distance / data.goal) : 0;
   if (pct < 0) pct = 0;
-  bool goalExceeded = overGoal(data.km, data.goalKm);
-  float displayPct = progressDone(data.km, data.goalKm);
+  bool goalExceeded = overGoal(data.distance, data.goal);
+  float displayPct = progressDone(data.distance, data.goal);
 
   gfx.fillScreen(GxEPD_WHITE);
 
@@ -116,7 +116,7 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
 
   int distValueY = distLabelY + labelToValue;
   char text[64];
-  snprintf(text, sizeof(text), "%.1f km / %d km", data.km, (int)data.goalKm);
+  snprintf(text, sizeof(text), "%.1f %s / %d %s", data.distance, data.unit(), (int)data.goal, data.unit());
   print(gfx, value, GxEPD_BLACK, margin + innerPad, distValueY, text);
 
   int barX = margin + innerPad;
@@ -130,7 +130,7 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
   if (fillW > 0) gfx.fillRect(barX + 2, barY + 2, fillW, barH - 4, GxEPD_GREEN);
 
   // The black line is the goal once passed, before that where the fill should reach today.
-  const float tick = progressTick(data.km, data.goalKm, data.target);
+  const float tick = progressTick(data.distance, data.goal, data.target);
   if (goalExceeded) {
     const int goalX = barX + 2 + (int)((barW - 4) * tick);
     gfx.fillRect(goalX, barY + 2, barX + barW - 2 - goalX, barH - 4, GxEPD_BLUE);
@@ -142,12 +142,12 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
 
   int pctTextY = barY + barH + barGapBelow;
   if (goalExceeded) {
-    snprintf(text, sizeof(text), "+%.1f%% above goal  +%.1f km above goal", (pct - 1.0f) * 100.0f,
-             data.km - data.goalKm);
+    snprintf(text, sizeof(text), "+%.1f%% above goal  +%.1f %s above goal", (pct - 1.0f) * 100.0f,
+             data.distance - data.goal, data.unit());
   } else {
-    float kmToGo = data.goalKm - data.km;
-    if (kmToGo < 0) kmToGo = 0;
-    snprintf(text, sizeof(text), "%.1f%% of goal  %.1f km to go", displayPct * 100.0f, kmToGo);
+    float toGo = data.goal - data.distance;
+    if (toGo < 0) toGo = 0;
+    snprintf(text, sizeof(text), "%.1f%% of goal  %.1f %s to go", displayPct * 100.0f, toGo, data.unit());
   }
   print(gfx, small, GxEPD_BLACK, barX, pctTextY, text);
 
@@ -203,16 +203,16 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
   print(gfx, small, GxEPD_BLACK, col3X, colHeaderY, "Time");
 
   int valY = colHeaderY + headerGapSmall;
-  if (data.lastKm > 0) {
-    snprintf(text, sizeof(text), "%.2f km", data.lastKm);
+  if (data.lastDistance > 0) {
+    snprintf(text, sizeof(text), "%.2f %s", data.lastDistance, data.unit());
     print(gfx, value, GxEPD_BLACK, col1X, valY, text);
 
     snprintf(text, sizeof(text), "--");
     if (ride) {
-      if (data.lastSpeedKph > 0.1f) snprintf(text, sizeof(text), "%.1f km/h", data.lastSpeedKph);
-    } else if (data.lastKm > 0.01) {
-      int pace = (int)(data.lastSeconds / data.lastKm);
-      snprintf(text, sizeof(text), "%d:%02d /km", pace / 60, pace % 60);
+      if (data.lastSpeed > 0.1f) snprintf(text, sizeof(text), "%.1f %s", data.lastSpeed, data.speedUnit());
+    } else if (data.lastDistance > 0.01) {
+      int pace = (int)(data.lastSeconds / data.lastDistance);
+      snprintf(text, sizeof(text), "%d:%02d /%s", pace / 60, pace % 60, data.unit());
     }
     print(gfx, value, GxEPD_BLACK, col2X, valY, text);
 

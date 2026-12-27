@@ -5,11 +5,11 @@
 #include "layout_logic.h"
 
 int main() {
-  assert(formatTotalKm(0) == "0.0");
-  assert(formatTotalKm(42.46f) == "42.4");
-  assert(formatTotalKm(99.97f) == "99.9");
-  assert(formatTotalKm(2099.6f) == "2,099");  // never rounds up to a goal not reached
-  assert(formatTotalKm(12345.0f) == "12,345");
+  assert(formatTotal(0) == "0.0");
+  assert(formatTotal(42.46f) == "42.4");
+  assert(formatTotal(99.97f) == "99.9");
+  assert(formatTotal(2099.6f) == "2,099");  // never rounds up to a goal not reached
+  assert(formatTotal(12345.0f) == "12,345");
 
   GoalText goal = goalText(2100, 2400);
   assert(goal.done == "87.5% of 2,400 km" && goal.rest == "300 km to go");
@@ -70,6 +70,28 @@ int main() {
   assert(pixels.size() == 3);
   assert(pixels[0].x == 10 && pixels[0].y == 120 && pixels[2].x == 110 && pixels[2].y == 20);
   assert(fitRoute({{0, 0}}, 0, 0, 10, 10).empty());
+
+  Distances metric;
+  metric.distance = 1609.344f;
+  metric.goal = 1000 * 1.609344f;
+  metric.lastDistance = 8.04672f;
+  metric.lastSpeed = 32.18688f;
+  assert(std::string(metric.unit()) == "km" && std::string(metric.unitWord()) == "KILOMETRES");
+  assert(std::string(metric.speedUnit()) == "km/h");
+
+  Distances imperial = metric;
+  imperial.useMiles();
+  assert(std::string(imperial.unit()) == "mi" && std::string(imperial.unitWord()) == "MILES");
+  assert(std::string(imperial.speedUnit()) == "mph");
+  assert(formatTotal(imperial.distance) == "1,000");
+  assert(imperial.goal == 1000.0f);  // no 999.999 left over from the stored kilometres
+  assert(formatTotal(imperial.lastDistance) == "5.0");
+  assert(std::fabs(imperial.lastSpeed - 20.0f) < 0.001f);
+  assert(formatPace(2400, imperial.lastDistance) == "8:00");  // per mile
+
+  goal = goalText(500, 1000, "mi");
+  assert(goal.done == "50.0% of 1,000 mi" && goal.rest == "500 mi to go");
+  assert(goalText(999.5f, 1000, "mi").rest == "0.5 mi to go");
 
   std::puts("dashboard logic tests passed");
 }

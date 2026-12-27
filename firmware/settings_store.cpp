@@ -25,6 +25,7 @@ Settings settingsLoad() {
   s.sport        = prefs.getString("sport", "Run");
   s.title        = prefs.getString("title", "");
   s.goal         = prefs.getFloat("goal", 1000.0);
+  s.units        = prefs.getString("units", "km");
   s.refreshHours = prefs.getInt("refreshHours", 12);
   s.trackPeriod  = prefs.getInt("trackPeriod", 0);
   s.layout       = LAYOUTS[layoutIndex(prefs.getString("layout", "").c_str())].id;
@@ -39,6 +40,7 @@ String settingsSave(const Settings &incoming) {
   }
 
   if (!validLayout(incoming.layout.c_str())) return "Unknown layout";
+  if (!validUnits(incoming.units.c_str())) return "Units must be km or mi";
 
   Settings saved = settingsLoad();
   Preferences prefs;
@@ -52,6 +54,7 @@ String settingsSave(const Settings &incoming) {
   ok &= put(prefs, "sport", incoming.sport);
   ok &= put(prefs, "title", incoming.title);
   ok &= prefs.putFloat("goal", incoming.goal) > 0;
+  ok &= put(prefs, "units", incoming.units);
   ok &= prefs.putInt("refreshHours", incoming.refreshHours) > 0;
   ok &= prefs.putInt("trackPeriod", incoming.trackPeriod) > 0;
   ok &= put(prefs, "layout", incoming.layout);

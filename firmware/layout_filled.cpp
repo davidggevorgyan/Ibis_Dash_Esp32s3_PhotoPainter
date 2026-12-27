@@ -63,7 +63,7 @@ static void eachTextPixel(const GFXfont &font, int x, int y, const std::string &
 }
 
 static void drawTotal(Adafruit_GFX &gfx, const DashboardData &data) {
-  const std::string total = formatTotalKm(data.km);
+  const std::string total = formatTotal(data.distance);
   const TotalFont *choice = TOTAL_FONTS;
   while (choice != std::end(TOTAL_FONTS) - 1 && textWidth(*choice->font, total) > RIGHT - LEFT) choice++;
 
@@ -72,7 +72,7 @@ static void drawTotal(Adafruit_GFX &gfx, const DashboardData &data) {
   const int left = (gfx.width() - width) / 2;
   const int y = BASELINE - choice->shift;
   // Without a goal there is no progress to show, so the number is simply full.
-  const float done = data.goalKm > 0 ? progressDone(data.km, data.goalKm) : 1;
+  const float done = data.goal > 0 ? progressDone(data.distance, data.goal) : 1;
   const int fillEnd = left + (int)(width * done);
 
   eachTextPixel(font, left, y, total, [&](int px, int py, bool edge) {
@@ -84,7 +84,7 @@ static void drawTotal(Adafruit_GFX &gfx, const DashboardData &data) {
   });
 
   // Where the fill should reach today, or the goal once it is passed.
-  const float tick = progressTick(data.km, data.goalKm, data.target);
+  const float tick = progressTick(data.distance, data.goal, data.target);
   if (tick < 0) return;
   const int x = left + (int)(width * tick);
   const int top = BASELINE - choice->size * 7 / 10;
@@ -102,8 +102,8 @@ static void drawPair(Adafruit_GFX &gfx, int x, int y, const std::string &first, 
 }
 
 static void drawSeason(Adafruit_GFX &gfx, const DashboardData &data) {
-  const GoalText goal = goalText(data.km, data.goalKm);
-  drawText(gfx, fontUnit, LEFT, 402, goal.done.empty() ? "KILOMETRES" : goal.done, GxEPD_BLACK);
+  const GoalText goal = goalText(data.distance, data.goal, data.unit());
+  drawText(gfx, fontUnit, LEFT, 402, goal.done.empty() ? std::string(data.unitWord()) : goal.done, GxEPD_BLACK);
   drawText(gfx, fontText, LEFT, 432, goal.rest, GxEPD_RED);
   std::string counts = activitiesLabel(data.sport);
   for (char &c : counts) c += 'a' - 'A';
@@ -112,7 +112,7 @@ static void drawSeason(Adafruit_GFX &gfx, const DashboardData &data) {
 
 static void drawLatest(Adafruit_GFX &gfx, const DashboardData &data) {
   gfx.fillRect(372, 374, 3, 88, GxEPD_BLACK);
-  if (data.lastKm <= 0) {
+  if (data.lastDistance <= 0) {
     std::string note = upperCase(data.date.empty() ? data.note : "No distance yet");
     if (note.empty()) note = "--";
     drawText(gfx, fontLabel, LATEST_LEFT, 424, fittedText(fontLabel, note, RIGHT - LATEST_LEFT, 2), GxEPD_RED, 2);
@@ -125,14 +125,14 @@ static void drawLatest(Adafruit_GFX &gfx, const DashboardData &data) {
   drawText(gfx, fontLabel, LATEST_LEFT, 390, fittedText(fontLabel, title, right - LATEST_LEFT, 1), GxEPD_RED, 1);
 
   char text[16];
-  snprintf(text, sizeof(text), "%.*f", data.lastKm < 100 ? 2 : 1, data.lastKm);
+  snprintf(text, sizeof(text), "%.*f", data.lastDistance < 100 ? 2 : 1, data.lastDistance);
   const int x = drawText(gfx, fontValue, LATEST_LEFT, 433, text, GxEPD_BLACK);
-  drawText(gfx, fontText, x + 6, 433, "km", GxEPD_BLACK);
+  drawText(gfx, fontText, x + 6, 433, data.unit(), GxEPD_BLACK);
 
-  std::string speed = formatPace(data.lastSeconds, data.lastKm) + " /km";
+  std::string speed = formatPace(data.lastSeconds, data.lastDistance) + " /" + data.unit();
   if (data.sport == "Ride") {
-    snprintf(text, sizeof(text), "%.1f km/h", data.lastSpeedKph);
-    speed = data.lastSpeedKph > 0.1f ? text : "-- km/h";
+    snprintf(text, sizeof(text), "%.1f", data.lastSpeed);
+    speed = std::string(data.lastSpeed > 0.1f ? text : "--") + " " + data.speedUnit();
   }
   drawPair(gfx, LATEST_LEFT, 461, speed, formatDuration(data.lastSeconds));
 

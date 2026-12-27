@@ -50,11 +50,34 @@ inline std::string withThousands(long value) {
   return text;
 }
 
-// Whole kilometres from 100 up, one decimal below. Always rounds down, so the
+constexpr float KM_PER_MILE = 1.609344f;
+
+// The distances on the dashboard: kilometres as fetched and stored, or miles after useMiles().
+struct Distances {
+  float distance = 0;
+  float goal = 0;
+  float lastDistance = 0;  // 0 = no latest activity
+  float lastSpeed = 0;     // per hour
+  bool miles = false;
+
+  void useMiles() {
+    distance /= KM_PER_MILE;
+    goal = std::round(goal / KM_PER_MILE * 10) / 10;  // a goal typed in miles comes back exact
+    lastDistance /= KM_PER_MILE;
+    lastSpeed /= KM_PER_MILE;
+    miles = true;
+  }
+
+  const char *unit() const { return miles ? "mi" : "km"; }
+  const char *unitWord() const { return miles ? "MILES" : "KILOMETRES"; }
+  const char *speedUnit() const { return miles ? "mph" : "km/h"; }
+};
+
+// Whole numbers from 100 up, one decimal below. Always rounds down, so the
 // screen never shows a goal that has not been reached.
-inline std::string formatTotalKm(float km) {
-  if (km >= 100) return withThousands((long)(km + 0.001f));
-  int tenths = (int)(km * 10 + 0.001f);
+inline std::string formatTotal(float distance) {
+  if (distance >= 100) return withThousands((long)(distance + 0.001f));
+  int tenths = (int)(distance * 10 + 0.001f);
   return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10);
 }
 
@@ -63,19 +86,19 @@ struct GoalText {
   std::string rest;  // "300 km to go" or "120 km over"
 };
 
-inline GoalText goalText(float km, float goal) {
+inline GoalText goalText(float distance, float goal, const char *unit = "km") {
   if (goal <= 0) return {};
-  float difference = std::fabs(goal - km);
+  float difference = std::fabs(goal - distance);
   char percent[16];
-  snprintf(percent, sizeof(percent), "%.1f%%", km / goal * 100);
+  snprintf(percent, sizeof(percent), "%.1f%%", distance / goal * 100);
   char rest[32];
   if (difference < 10) {
-    snprintf(rest, sizeof(rest), "%.1f km", difference);
+    snprintf(rest, sizeof(rest), "%.1f %s", difference, unit);
   } else {
-    snprintf(rest, sizeof(rest), "%s km", withThousands(std::lround(difference)).c_str());
+    snprintf(rest, sizeof(rest), "%s %s", withThousands(std::lround(difference)).c_str(), unit);
   }
-  return {std::string(percent) + " of " + withThousands(std::lround(goal)) + " km",
-          std::string(rest) + (km > goal ? " over" : " to go")};
+  return {std::string(percent) + " of " + withThousands(std::lround(goal)) + " " + unit,
+          std::string(rest) + (distance > goal ? " over" : " to go")};
 }
 
 // "182:40" (hours:minutes)
@@ -97,10 +120,10 @@ inline std::string formatDuration(int seconds) {
   return text;
 }
 
-// Minutes and seconds per kilometre.
-inline std::string formatPace(int seconds, float km) {
-  if (km <= 0.01f) return "--";
-  return formatDuration((int)(seconds / km));
+// Minutes and seconds per kilometre or mile, whichever the distance is in.
+inline std::string formatPace(int seconds, float distance) {
+  if (distance <= 0.01f) return "--";
+  return formatDuration((int)(seconds / distance));
 }
 
 // "2026-12-24" becomes "THU 24 DEC". Other text is only upper-cased.

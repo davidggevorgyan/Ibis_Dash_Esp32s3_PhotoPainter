@@ -37,13 +37,13 @@ static DashboardData typical() {
   data.title = dashboardTitle("", 0, 2026, 12, 52);
   data.classicHeader = classicTitle("", "Alex", 0, 2026, 12, 52);
   data.sport = "Run";
-  data.km = 2100;
-  data.goalKm = 2400;
+  data.distance = 2100;
+  data.goal = 2400;
   data.target = targetShare(0, 2026, 12, 24, 357, 4);
   data.hours = 182.67f;
   data.count = 196;
   data.date = "2026-12-24";
-  data.lastKm = 8.09f;
+  data.lastDistance = 8.09f;
   data.lastSeconds = 2495;
   data.status = "Updated: 26-12-26";
   for (int i = 0; i <= 120; i++) {
@@ -60,11 +60,11 @@ struct Case {
 
 static std::vector<Case> cases() {
   DashboardData passed = typical();
-  passed.km = 2520;
+  passed.distance = 2520;
 
   DashboardData empty = typical();
   empty.title = dashboardTitle("", 0, 0, 0, 0);
-  empty.km = empty.hours = empty.lastKm = 0;
+  empty.distance = empty.hours = empty.lastDistance = 0;
   empty.count = empty.lastSeconds = 0;
   empty.target = -1;
   empty.date = "";
@@ -76,20 +76,29 @@ static std::vector<Case> cases() {
   longText.title = dashboardTitle(title, 0, 2026, 12, 52);
   longText.classicHeader = title;
   longText.sport = "Ride";
-  longText.km = 12345.6f;
-  longText.goalKm = 10000;
+  longText.distance = 12345.6f;
+  longText.goal = 10000;
   longText.hours = 1234.5f;
   longText.count = 999;
-  longText.lastKm = 212.4f;
+  longText.lastDistance = 212.4f;
   longText.lastSeconds = 38000;
-  longText.lastSpeedKph = 20.1f;
+  longText.lastSpeed = 20.1f;
 
   DashboardData low = typical();
   low.lowBattery = true;
   low.status = "Battery: 12%";
   low.statusColor = GxEPD_RED;
 
-  return {{"", typical()}, {"goal_passed", passed}, {"empty", empty}, {"long_text", longText}, {"low_battery", low}};
+  DashboardData miles = typical();
+  miles.useMiles();
+  DashboardData milesPassed = passed;
+  milesPassed.useMiles();
+  DashboardData milesRide = longText;
+  milesRide.useMiles();
+
+  return {{"", typical()},       {"goal_passed", passed},        {"empty", empty},
+          {"long_text", longText}, {"low_battery", low},         {"miles", miles},
+          {"miles_passed", milesPassed}, {"miles_ride", milesRide}};
 }
 
 int main(int argc, char **argv) {

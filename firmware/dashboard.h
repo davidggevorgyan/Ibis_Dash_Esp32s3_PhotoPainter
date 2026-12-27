@@ -6,22 +6,18 @@
 
 #include "dashboard_logic.h"
 
-// Everything a layout can show.
-struct DashboardData {
+// Everything a layout can show. Distances come with their unit, see Distances.
+struct DashboardData : Distances {
   std::string title;
   std::string classicHeader;  // Classic's header, with the user's name
   std::string sport;          // Strava type: Run, Ride, Swim, Hike or Walk
-  float km = 0;
-  float goalKm = 0;
   float target = -1;  // share of the goal due by today; -1 = clock unknown
   float hours = 0;
   int count = 0;
 
   std::string date;  // latest activity, "2026-12-24"
   std::string note;  // shown instead of the date when there is none
-  float lastKm = 0;  // 0 = no latest activity
   int lastSeconds = 0;
-  float lastSpeedKph = 0;
   std::vector<Point> route;
 
   std::string status;

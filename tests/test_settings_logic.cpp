@@ -44,6 +44,7 @@ int main() {
   assert(wifiPasswordToUse("home", "saved123", "home", "newpass12") == "newpass12");
 
   assert(validSport("Run") && validSport("Walk") && !validSport("run"));
+  assert(validUnits("km") && validUnits("mi") && !validUnits("") && !validUnits("miles"));
   assert(validNumbers(1000, 12, 0));
   assert(!validNumbers(0, 12, 0));
   assert(!validNumbers(1000, 0, 0));

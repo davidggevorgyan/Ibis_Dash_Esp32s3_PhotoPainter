@@ -164,7 +164,8 @@ then finish the remaining steps in the app.
 | Title | Optional; replaces the whole header |
 | Layout | **Classic** (default): red header, goal bar and latest activity. **Editorial**: large season distance beside a red panel for the latest activity. **Filled number**: a giant season distance that fills with colour as you near your goal. On all of them, the black line on the progress bar (or number) is where you need to be today to finish on target. Past your goal, the bar or number stands for the distance done and the line marks the goal; on Classic and Editorial the extra changes colour |
 | Sport | Run, Ride, Swim, Hike or Walk. Ride counts all cycling types |
-| Goal (km) | Your target for the tracking period |
+| Goal | Your target for the tracking period, in the chosen units |
+| Units | Kilometres (default) or miles. Applies to the goal, distances, pace and speed on the frame |
 | Tracking period | Year, month or week |
 | Refresh every (hours) | 1 to 168, default 12. Longer saves battery |
 
