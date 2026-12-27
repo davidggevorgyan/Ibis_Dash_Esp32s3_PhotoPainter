@@ -1809,7 +1809,7 @@ void drawDashboard() {
       display.setFont(&fonnts_com_Maison_Neue_Bold9pt7b);
     } else if (isUsbConnected) {
       if (batteryPercentage >= 100) {
-        snprintf(displayStr, sizeof(displayStr), "I-MUUT! 100%%");
+        snprintf(displayStr, sizeof(displayStr), "Charged: 100%%");
         display.setTextColor(GxEPD_GREEN);
         display.setFont(&fonnts_com_Maison_Neue_Bold9pt7b);
       } else if (isCharging) {
