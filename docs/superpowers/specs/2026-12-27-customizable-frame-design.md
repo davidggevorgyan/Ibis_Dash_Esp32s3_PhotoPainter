@@ -193,8 +193,10 @@ with a deliberate overlap, off-screen text and a missing character.
 - One **Save** button for all of the above.
 - Closed rows for Strava, Wi-Fi, settings password and firmware. The large banner
   is removed.
-- Each spot is at least 44 px high on phones; where the picture is too small for
-  that, the same dropdowns appear as a list below it.
+- Each spot is at least 44 px where there is room. On a small picture,
+  neighbouring spots are cut back so they don't cover each other. The dropdowns
+  stay on the picture at every size; they are listed below it only when the
+  picture can't report where the numbers are.
 - Every dropdown has a label for screen readers and works with the keyboard.
 
 ### Live preview

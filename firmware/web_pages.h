@@ -392,7 +392,22 @@ async function preview(force, quiet) {
   }
 }
 
-// Puts the dropdowns over their numbers, or in a list below where they would be too small to tap.
+// Cuts two places to tap that overlap back to halfway between their numbers.
+function separate(a, b) {
+  if (a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h) return;
+  const gap = (first, second, start, size) => second.mark[start] - first.mark[start] - first.mark[size];
+  const across = Math.max(gap(a, b, 'x', 'w'), gap(b, a, 'x', 'w'));
+  const down = Math.max(gap(a, b, 'y', 'h'), gap(b, a, 'y', 'h'));
+  const [start, size] = across > down ? ['x', 'w'] : ['y', 'h'];
+  const [first, second] = a.mark[start] < b.mark[start] ? [a, b] : [b, a];
+  const middle = (first.mark[start] + first.mark[size] + second.mark[start]) / 2;
+  const end = second[start] + second[size];
+  first[size] = Math.min(first[start] + first[size], middle) - first[start];
+  second[start] = Math.max(second[start], middle);
+  second[size] = end - second[start];
+}
+
+// Puts the dropdowns over their numbers. They are listed below only when the picture can't place them.
 function placeSpots() {
   const {clientWidth: width, clientHeight: height} = $('frame');
   if (!width) return;
@@ -401,7 +416,7 @@ function placeSpots() {
     const part = parts.find(part => part.name === slot.part);
     if (!part) return null;
     // A little larger than the number, so the outline doesn't run through it.
-    // The place to tap is never smaller than a finger.
+    // The place to tap is a finger wide where there is room for that.
     const left = part.x - 5, top = part.y - 5, right = part.x + part.width - 2, bottom = part.y + part.height + 1;
     const w = Math.max(44, (right - left) * scale), h = Math.max(44, (bottom - top) * scale);
     const fit = (middle, size, most) => Math.max(0, Math.min(most - size, middle * scale - size / 2));
@@ -409,8 +424,8 @@ function placeSpots() {
     return {part, mark, w, h, x: fit((left + right) / 2, w, width), y: fit((top + bottom) / 2, h, height)};
   });
   const found = places.filter(Boolean);
-  const onPicture = found.length > 0 && !found.some((a, i) => found.slice(i + 1).some(b =>
-    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
+  found.forEach((a, i) => found.slice(i + 1).forEach(b => separate(a, b)));
+  const onPicture = found.length > 0;
   $('stats').hidden = onPicture;
   $('hint').textContent = onPicture ? 'Click an outlined number to change it.' : 'Choose the numbers in the list below the picture.';
   slots.forEach(({spot, mark, select}, i) => {

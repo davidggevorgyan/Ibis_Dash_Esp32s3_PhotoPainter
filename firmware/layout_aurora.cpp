@@ -117,7 +117,7 @@ static void drawLatest(Adafruit_GFX &gfx, const DashboardData &data, Parts &part
               160, stats[0].value, stats[0].unit, GxEPD_WHITE);
   }
   drawSide(gfx, parts, "latest2", 372, stats[1]);
-  drawSide(gfx, parts, "latest3", 428, stats[2]);
+  drawSide(gfx, parts, "latest3", 424, stats[2]);
 }
 
 void drawAurora(Adafruit_GFX &gfx, const DashboardData &data, Parts &parts) {

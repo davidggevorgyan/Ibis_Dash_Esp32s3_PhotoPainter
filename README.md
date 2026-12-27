@@ -175,7 +175,7 @@ makes way for the dashboard, and the page stays open for the rest of the 10 minu
 | Sport | Run, Ride, Swim, Hike or Walk. Ride counts all cycling types |
 | Goal | Your target: distance, hours, number of activities, or climbing (not for Swim) |
 | Every | How long the goal runs: year, month or week |
-| Numbers | Two next to your goal and three for the last activity. Click an outlined number on the picture, or use the list below it on small screens. If you pick one that is already shown, the two swap places |
+| Numbers | Two next to your goal and three for the last activity. Click or tap an outlined number on the picture and pick a value. If you pick one that is already shown, the two swap places |
 | Units | Kilometres (default) or miles, on every layout. Climbing is in metres or feet. Swim pace is per 100 m or 100 yd |
 | Date format | THU 24 DEC (default), THU DEC 24, 24/12/2026, 12/24/2026 or 2026-12-24. Applies to every date on the frame |
 | Refresh every (hours) | 1 to 168, default 12. Longer saves battery |

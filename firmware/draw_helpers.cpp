@@ -61,8 +61,7 @@ void drawStatRow(Adafruit_GFX &gfx, Parts &parts, const StatRow &row, std::initi
   for (;; choice++) {
     int needed = 0, widest = 0;
     for (int i = 0; i < count; i++) {
-      // At least 52 px, so that the settings page can give every number its own picker.
-      widths[i] = std::max({52, textWidth(labelFont, stats[i].label), valueWidth(*choice, stats[i].value, stats[i].unit)});
+      widths[i] = std::max(textWidth(labelFont, stats[i].label), valueWidth(*choice, stats[i].value, stats[i].unit));
       needed += widths[i];
       widest = std::max(widest, widths[i]);
     }
