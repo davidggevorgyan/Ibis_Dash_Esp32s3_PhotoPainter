@@ -972,6 +972,7 @@ void initTime() {
 
 static const int ACTIVITIES_PER_PAGE = 100;
 static const int MAX_ACTIVITY_PAGES = 100;  // safety net: 10,000 activities
+static const int PAGE_ATTEMPTS = 3;
 
 // Keeps parsed pages out of the much smaller internal RAM, which TLS also needs.
 struct PsramAllocator : ArduinoJson::Allocator {
@@ -1115,6 +1116,117 @@ void clearTotals() {
   timeHours = 0;
   activitiesCount = 0;
   totalsKey[0] = '\0';
+  Preferences store;
+  store.begin("totals", false);
+  store.clear();
+  store.end();
+}
+
+// Flash copy of the last complete totals, for after a restart or power cut.
+void saveTotals() {
+  JsonDocument doc;
+  doc["key"] = totalsKey;
+  doc["km"] = kmDone;
+  doc["hours"] = timeHours;
+  doc["count"] = activitiesCount;
+  doc["updated"] = lastUpdateTime;
+  doc["title"] = lastTitle;
+  doc["line"] = lastLine;
+  doc["date"] = lastDateStr;
+  doc["distKm"] = lastDistKm;
+  doc["secs"] = lastMovingSecs;
+  doc["speed"] = lastAvgSpeedKph;
+  doc["route"] = lastPolyline;
+  
+  Preferences store;
+  store.begin("totals", false);
+  String json;
+  serializeJson(doc, json);
+  if (store.putBytes("data", json.c_str(), json.length()) != json.length()) {
+    doc.remove("route");  // a very long route may not fit
+    json = "";
+    serializeJson(doc, json);
+    if (store.putBytes("data", json.c_str(), json.length()) != json.length()) {
+      USBSerial.println("Could not save the totals");
+    }
+  }
+  store.end();
+}
+
+// RTC memory keeps the numbers through sleep but not the text and route, and
+// nothing through a restart.
+void loadTotals() {
+  Preferences store;
+  store.begin("totals", false);
+  size_t length = store.getBytesLength("data");
+  char *json = length ? (char *)ps_malloc(length) : nullptr;
+  if (json) length = store.getBytes("data", json, length);
+  store.end();
+  if (!json) return;
+  
+  JsonDocument doc;
+  DeserializationError error = deserializeJson(doc, (const char *)json, length);
+  free(json);
+  const char *key = doc["key"] | "";
+  if (error || !key[0] || (totalsKey[0] && strcmp(key, totalsKey) != 0)) return;
+  
+  strlcpy(totalsKey, key, sizeof(totalsKey));
+  kmDone = doc["km"];
+  timeHours = doc["hours"];
+  activitiesCount = doc["count"];
+  lastUpdateTime = doc["updated"] | "";
+  lastTitle = doc["title"] | "";
+  lastLine = doc["line"] | "";
+  lastDateStr = doc["date"] | "";
+  lastDistKm = doc["distKm"];
+  lastMovingSecs = doc["secs"];
+  lastAvgSpeedKph = doc["speed"];
+  lastPolyline = doc["route"] | "";
+}
+
+// Reads one page of activities into doc. Returns 200, the HTTP error, or -1.
+int readActivityPage(const String &url, JsonDocument &doc) {
+  WiFiClientSecure client;
+  HTTPClient http;
+  
+  if (!beginStrava(http, client, url)) return -1;
+  http.useHTTP10(true);  // no chunked replies, so the body can be parsed as it arrives
+  http.addHeader("Authorization", "Bearer " + accessToken);
+  
+  int code = http.GET();
+  feedWatchdog();
+  
+  if (code != 200) {
+    USBSerial.print("API error: ");
+    USBSerial.println(code);
+    http.end();
+    return code;
+  }
+  
+  // ── Change #4: also request average_speed field ───────────────────────────
+  JsonDocument filter;
+  filter[0]["type"] = true;
+  filter[0]["name"] = true;
+  filter[0]["start_date_local"] = true;
+  filter[0]["distance"] = true;
+  filter[0]["moving_time"] = true;
+  filter[0]["average_speed"] = true;               // m/s from Strava
+  filter[0]["map"]["summary_polyline"] = true;
+
+  DeserializationError error = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
+  feedWatchdog();
+  http.end();
+  if (error) {
+    USBSerial.print("JSON parse error: ");
+    USBSerial.println(error.c_str());
+    return -1;
+  }
+  
+  if (!doc.is<JsonArray>()) {
+    USBSerial.println("Response is not an array");
+    return -1;
+  }
+  return 200;
 }
 
 // Returns false, leaving the previous numbers in place, unless every page was read.
@@ -1177,59 +1289,29 @@ bool fetchStravaData() {
   while (true) {
     feedWatchdog();
     
-    WiFiClientSecure client;
-    HTTPClient http;
     String req = "https://www.strava.com/api/v3/athlete/activities?";
     req += "after=" + String(afterTS) + "&before=" + String(beforeTS);
     req += "&per_page=" + String(ACTIVITIES_PER_PAGE) + "&page=" + String(page);
     
-    if (!beginStrava(http, client, req)) break;
-    http.useHTTP10(true);  // no chunked replies, so the body can be parsed as it arrives
-    http.addHeader("Authorization", "Bearer " + accessToken);
-    
-    int code = http.GET();
-    feedWatchdog();
-    
-    if (code != 200) {
-      USBSerial.print("API error: ");
-      USBSerial.println(code);
-      http.end();
-      break;
-    }
-    
-    // ── Change #4: also request average_speed field ───────────────────────────
-    JsonDocument filter;
-    filter[0]["type"] = true;
-    filter[0]["name"] = true;
-    filter[0]["start_date_local"] = true;
-    filter[0]["distance"] = true;
-    filter[0]["moving_time"] = true;
-    filter[0]["average_speed"] = true;               // m/s from Strava
-    filter[0]["map"]["summary_polyline"] = true;
-
     JsonDocument doc(&psramAllocator);
-
-    DeserializationError error = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
-    feedWatchdog();
-    if (error) {
-      USBSerial.print("JSON parse error: ");
-      USBSerial.println(error.c_str());
-      http.end();
-      break;
+    int code = -1;
+    for (int attempt = 1; attempt <= PAGE_ATTEMPTS; attempt++) {
+      if (attempt > 1) {
+        USBSerial.println("Retrying the page...");
+        delay(attempt * 2000);
+        feedWatchdog();
+      }
+      code = readActivityPage(req, doc);
+      // A rejected request (bad token, rate limit) will not improve by retrying.
+      if (code == 200 || (code >= 400 && code < 500)) break;
     }
-    
-    if (!doc.is<JsonArray>()) {
-      USBSerial.println("Response is not an array");
-      http.end();
-      break;
-    }
+    if (code != 200) break;
     
     JsonArray arr = doc.as<JsonArray>();
     
     if (arr.size() == 0) {
       USBSerial.println("No more activities");
       complete = true;
-      http.end();
       break;
     }
     
@@ -1307,7 +1389,6 @@ bool fetchStravaData() {
       }
     }
     
-    http.end();
     page++;
     
     if (page > MAX_ACTIVITY_PAGES) {
@@ -1343,6 +1424,7 @@ bool fetchStravaData() {
     lastUpdateTime = String(timeStr);
     lastStravaFetchEpoch = mktime(&timeinfo);
   }
+  saveTotals();
   
   USBSerial.println("=== Strava Fetch Complete ===");
   USBSerial.print("Total activities fetched: "); USBSerial.println(totalActivities);
@@ -2513,7 +2595,7 @@ bool keyPressIsShort() {
 // The page on the home network, or on the frame's own hotspot if no network is
 // saved or the saved one cannot be joined.
 void openSettings() {
-  if (updateTrialRunning || otaIsOnTrial()) return;
+  if (updateTrialRunning) return;
   hotspotSavedAt = 0;
   loadConfiguration();
   connectWiFi();
@@ -2681,6 +2763,8 @@ void setup() {
   display.init(115200, true, 2, false);
   display.setRotation(2);
   USBSerial.println("[OK] Display ready");
+  
+  loadTotals();
   
   // ===== MAIN LOGIC =====
   
