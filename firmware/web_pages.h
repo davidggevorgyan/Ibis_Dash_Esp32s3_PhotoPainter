@@ -68,7 +68,13 @@ p.help{margin:12px 0 0}
 .connection-step p{font-size:14px}
 .connection-step .action-link{margin-top:0}
 .auth-card{max-width:480px;margin:0 auto}
-.firmware-card,.page-footer{grid-column:1/-1}
+.firmware-card,.page-footer,.layout-card{grid-column:1/-1}
+.layout-options{display:flex;flex-wrap:wrap;gap:16px}
+.layout-options label{flex:1 1 220px;max-width:320px;margin:0;padding:8px;border:2px solid var(--border);border-radius:14px;cursor:pointer}
+.layout-options label:has(:checked){border-color:var(--accent);background:var(--accent-soft)}
+.layout-options img{display:block;width:100%;height:auto;border:1px solid var(--border);border-radius:6px}
+.layout-options input[type=radio]{width:auto;min-height:0;height:auto;margin:10px 8px 4px 2px;padding:0;accent-color:var(--accent)}
+.layout-card button{max-width:320px}
 .firmware-content{display:grid;grid-template-columns:1fr 1fr;gap:32px}
 .firmware-content>div{min-width:0}
 .firmware-content p{margin-top:0}
@@ -127,6 +133,16 @@ p.help{margin:12px 0 0}
 </form>
 
 <div id="ready" hidden>
+<form id="appearance" class="card layout-card" aria-labelledby="layout-title">
+<div class="card-head">
+<span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 9h18M14 9v11"/></svg></span>
+<div><h2 id="layout-title">Layout</h2><p>Choose how your frame looks.</p></div>
+</div>
+<div id="layouts" class="layout-options" role="radiogroup" aria-labelledby="layout-title"></div>
+<p class="help">Previews show sample numbers.</p>
+<button>Save</button>
+</form>
+
 <form id="settings" class="card" aria-labelledby="dashboard-title">
 <div class="card-head">
 <span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8m-4-3v3M7 13l3-4 3 3 4-5"/></svg></span>
@@ -314,6 +330,19 @@ async function connectStrava(data) {
 async function load() {
   hideSecrets();
   const s = await api('GET', '/api/settings');
+  $('layouts').replaceChildren(...s.layouts.map(layout => {
+    const label = document.createElement('label');
+    const image = new Image(800, 480);
+    image.src = `/preview/${layout.id}.png`;
+    image.alt = '';
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'layout';
+    radio.value = layout.id;
+    radio.checked = layout.id === s.layout;
+    label.append(image, radio, layout.name);
+    return label;
+  }));
   for (const id of FIELDS) $(id).value = s[id];
   for (const id of SECRETS) $(id).value = '';
   $('ssid').value = s.ssid;
@@ -321,6 +350,13 @@ async function load() {
   for (const id of ['passwordSet','clientSecretSet']) $(id).textContent = s[id] ? 'Set' : 'Not set';
   $('refreshTokenSet').textContent = s.refreshTokenSet ? 'Connected' : 'Not connected';
   $('version').textContent = s.version;
+}
+
+// Sends the layout alone, so unsaved edits in other cards stay as typed.
+async function saveLayout() {
+  const chosen = document.querySelector('input[name=layout]:checked');
+  await api('POST', '/api/settings', {layout: chosen.value});
+  say('Layout saved. The frame redraws in a moment.');
 }
 
 async function save() {
@@ -390,6 +426,7 @@ on('wifi', 'submit', async () => {
     button.disabled = false;
   }
 });
+on('appearance', 'submit', saveLayout);
 on('settings', 'submit', async () => {
   await save();
   say('Saved.');

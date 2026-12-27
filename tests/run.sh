@@ -8,3 +8,5 @@ c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_settings_logic.cpp -o build/t
 build/test_settings_logic
 c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_strava_paging.cpp -o build/test_strava_paging
 build/test_strava_paging
+c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_dashboard_logic.cpp -o build/test_dashboard_logic
+build/test_dashboard_logic

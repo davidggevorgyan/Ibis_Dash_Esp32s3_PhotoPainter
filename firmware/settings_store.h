@@ -6,6 +6,7 @@ struct Settings {
   float goal;
   int refreshHours;
   int trackPeriod;
+  String layout;  // id from layout_logic.h
 };
 
 Settings settingsLoad();

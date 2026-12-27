@@ -69,7 +69,6 @@
 #include <nvs_flash.h>
 #include "soc/soc.h"
 #include "soc/rtc_cntl_reg.h"
-#include <vector>
 #include <Preferences.h>
 
 // USB Composite Device - Makes board identify as "Stravaframe" to PCs
@@ -88,6 +87,7 @@ USBCDC USBSerial;
 #include "settings_logic.h"
 #include "settings_store.h"
 #include "strava_paging.h"
+#include "dashboard.h"
 #include "display.h"
 #include "qr_screen.h"
 #include "web_auth.h"
@@ -194,6 +194,7 @@ RTC_DATA_ATTR time_t tokenExpiresAt = 0;
 // Stored in RTC so they survive deep sleep.
 RTC_DATA_ATTR float  lastDrawnKmDone         = -1.0;  // -1 = never drawn
 RTC_DATA_ATTR int    lastDrawnActivitiesCount = -1;
+RTC_DATA_ATTR long   lastDrawnDay             = -1;  // days since 1970; the target line moves daily
 
 
 // =============================================================================
@@ -241,6 +242,7 @@ String CUSTOM_TITLE = "";        // Custom title for header (optional)
 float YEARLY_GOAL = 1000.0;
 int REFRESH_HOURS = 12;          // Refresh interval in hours
 int TRACK_PERIOD = TRACK_YEARLY; // 0=yearly, 1=monthly, 2=weekly
+String LAYOUT = "classic";       // id from layout_logic.h
 
 // Runtime state
 String accessToken = "";
@@ -250,7 +252,7 @@ String lastPolyline = "";
 float lastDistKm = 0;        // Last activity distance in km
 int lastMovingSecs = 0;      // Last activity moving time in seconds
 float lastAvgSpeedKph = 0.0; // Last activity average speed in km/h (cycling)
-String lastDateStr = "";     // Last activity date e.g. "2 January"
+String lastDateStr = "";     // Last activity date e.g. "2026-01-02"
 bool isUsbConnected = false;
 bool wasUsbConnected = false;
 float batteryPercentage = 0.0;
@@ -260,8 +262,6 @@ bool isCharging = false;
 String lastUpdateTime = "";
 unsigned long lastDisplayRefresh = 0;
 unsigned long lastStravaCheck = 0;
-uint16_t C_HEADER = GxEPD_RED;
-uint16_t C_TEXT_DIM = GxEPD_RED;
 bool inSafeMode = false;
 
 // Setup state - determined by checking if WiFi credentials exist
@@ -274,46 +274,6 @@ bool sleepRequested = false;
 bool settingsPageOpen = false;
 unsigned long settingsOpenedAt = 0;
 unsigned long hotspotSavedAt = 0;  // when the hotspot page saved a network; 0 = not
-
-
-// =============================================================================
-// SECTION 6: POLYLINE DECODING
-// =============================================================================
-
-struct Point { 
-  float lat; 
-  float lon; 
-};
-
-std::vector<Point> decodePolyline(String encoded) {
-  std::vector<Point> points;
-  int index = 0, len = encoded.length();
-  int lat = 0, lng = 0;
-
-  while (index < len) {
-    int b, shift = 0, result = 0;
-    do { 
-      b = encoded[index++] - 63; 
-      result |= (b & 0x1f) << shift; 
-      shift += 5; 
-    } while (b >= 0x20);
-    int dlat = ((result & 1) ? ~(result >> 1) : (result >> 1));
-    lat += dlat;
-
-    shift = 0; 
-    result = 0;
-    do { 
-      b = encoded[index++] - 63; 
-      result |= (b & 0x1f) << shift; 
-      shift += 5; 
-    } while (b >= 0x20);
-    int dlng = ((result & 1) ? ~(result >> 1) : (result >> 1));
-    lng += dlng;
-
-    points.push_back({lat * 1e-5f, lng * 1e-5f});
-  }
-  return points;
-}
 
 
 // =============================================================================
@@ -335,6 +295,7 @@ void loadConfiguration() {
   YEARLY_GOAL = s.goal;
   REFRESH_HOURS = s.refreshHours;
   TRACK_PERIOD = s.trackPeriod;
+  LAYOUT = s.layout;
   
   // Determine if board is configured (has WiFi credentials)
   isConfigured = (WIFI_SSID.length() > 0);
@@ -1330,21 +1291,7 @@ bool fetchStravaData() {
           if (title.length() == 0) title = "Untitled " + SPORT_TYPE;
           
           String dt = act["start_date_local"].as<String>();
-          
-          if (dt.length() >= 10) {
-            int month = dt.substring(5, 7).toInt();
-            int day   = dt.substring(8, 10).toInt();
-            const char* monthNames[] = {"January", "February", "March", "April", 
-                                        "May", "June", "July", "August", 
-                                        "September", "October", "November", "December"};
-            if (month >= 1 && month <= 12) {
-              dateStr = String(day) + " " + monthNames[month - 1];
-            } else {
-              dateStr = dt.substring(0, 10);
-            }
-          } else {
-            dateStr = dt;
-          }
+          dateStr = dt.substring(0, 10);
           
           float dkm = act["distance"].as<float>() / 1000.0;
           int movingSecs = act["moving_time"].as<int>();
@@ -1466,6 +1413,10 @@ bool dataHasChangedSinceLastDraw() {
     USBSerial.println(" km) → must draw");
     return true;
   }
+  if (lastDrawnDay != time(nullptr) / 86400) {
+    USBSerial.println("[smart-redraw] New day, target line moved → must draw");
+    return true;
+  }
   USBSerial.println("[smart-redraw] Data unchanged → skipping display refresh");
   return false;
 }
@@ -1474,6 +1425,7 @@ bool dataHasChangedSinceLastDraw() {
 void recordDrawnSnapshot() {
   lastDrawnKmDone          = kmDone;
   lastDrawnActivitiesCount = activitiesCount;
+  lastDrawnDay             = time(nullptr) / 86400;
 }
 
 
@@ -1481,55 +1433,42 @@ void recordDrawnSnapshot() {
 // SECTION 16: MAIN DASHBOARD DISPLAY
 // =============================================================================
 
-String getHeaderTitle() {
-  if (CUSTOM_TITLE.length() > 0) return CUSTOM_TITLE;
-  
-  String name = (USER_NAME.length() > 0) ? USER_NAME + "'s " : "";
-  String title = "";
-  
-  switch (TRACK_PERIOD) {
-    case TRACK_WEEKLY: {
-      // "Strava Stats Week 21"
-      title = name + "Strava Stats Week " + String(dashWeek);
-      break;
-    }
-    case TRACK_MONTHLY: {
-      // "Strava Stats February"
-      const char* months[] = {"January", "February", "March", "April",
-                               "May", "June", "July", "August",
-                               "September", "October", "November", "December"};
-      int mi = dashMonth - 1;
-      if (mi < 0) mi = 0;
-      if (mi > 11) mi = 11;
-      title = name + "Strava Stats " + months[mi];
-      break;
-    }
-    default:
-      // Yearly — keep original behaviour
-      title = name + "Strava Stats " + String(dashYear);
-      break;
+DashboardData dashboardData() {
+  DashboardData data;
+  data.title = dashboardTitle(CUSTOM_TITLE.c_str(), TRACK_PERIOD, dashYear, dashMonth, dashWeek);
+  data.classicHeader = classicTitle(CUSTOM_TITLE.c_str(), USER_NAME.c_str(), TRACK_PERIOD, dashYear, dashMonth, dashWeek);
+  data.lowBattery = lowBatteryMode;
+  data.sport = SPORT_TYPE.c_str();
+  data.km = kmDone;
+  data.goalKm = YEARLY_GOAL;
+  struct tm now;
+  if (getLocalTime(&now, 0)) {
+    data.target = targetShare(TRACK_PERIOD, now.tm_year + 1900, now.tm_mon + 1, now.tm_mday, now.tm_yday, now.tm_wday);
   }
-  
-  return title;
-}
+  data.hours = timeHours;
+  data.count = activitiesCount;
+  data.date = lastDateStr.c_str();
+  data.note = lastTitle.c_str();
+  data.lastKm = lastDistKm;
+  data.lastSeconds = lastMovingSecs;
+  data.lastSpeedKph = lastAvgSpeedKph;
+  data.route = decodePolyline(lastPolyline.c_str());
 
-String getActivityLabel() {
-  if (SPORT_TYPE == "Run")  return "RUNS";
-  if (SPORT_TYPE == "Ride") return "RIDES";
-  if (SPORT_TYPE == "Swim") return "SWIMS";
-  if (SPORT_TYPE == "Hike") return "HIKES";
-  if (SPORT_TYPE == "Walk") return "WALKS";
-  return "ACTIVITIES";
-}
-
-// ── Change #4: label for the "latest activity" panel ─────────────────────────
-String getLatestActivityLabel() {
-  if (SPORT_TYPE == "Ride") return "LATEST RIDE";
-  if (SPORT_TYPE == "Run")  return "LATEST RUN";
-  if (SPORT_TYPE == "Swim") return "LATEST SWIM";
-  if (SPORT_TYPE == "Hike") return "LATEST HIKE";
-  if (SPORT_TYPE == "Walk") return "LATEST WALK";
-  return "LATEST " + SPORT_TYPE;
+  char status[40];
+  data.statusColor = GxEPD_BLACK;
+  if (lowBatteryMode) {
+    snprintf(status, sizeof(status), "Battery: %.0f%%", batteryPercentage);
+    data.statusColor = GxEPD_RED;
+  } else if (isUsbConnected && batteryPercentage >= 100) {
+    snprintf(status, sizeof(status), "Charged: 100%%");
+    data.statusColor = GxEPD_GREEN;
+  } else if (isUsbConnected) {
+    snprintf(status, sizeof(status), "%s: %.0f%%", isCharging ? "Charging" : "Battery", batteryPercentage);
+  } else {
+    snprintf(status, sizeof(status), "Updated: %s", lastUpdateTime.c_str());
+  }
+  data.status = status;
+  return data;
 }
 
 void drawDashboard() {
@@ -1565,19 +1504,7 @@ void drawDashboard() {
   delay(200);
   feedWatchdog();
   
-  // ── Change #2: progress capped at 1.0, detect overflow ───────────────────
-  float pct = (YEARLY_GOAL > 0) ? (kmDone / YEARLY_GOAL) : 0;
-  if (pct < 0) pct = 0;
-  bool goalExceeded = (pct > 1.0f);
-  float displayPct = (pct > 1.0f) ? 1.0f : pct;  // bar always max 100%
-  
-  if (lowBatteryMode) {
-    C_HEADER = GxEPD_BLUE;
-    C_TEXT_DIM = GxEPD_BLUE;
-  } else {
-    C_HEADER = GxEPD_RED;
-    C_TEXT_DIM = GxEPD_RED;
-  }
+  DashboardData data = dashboardData();
   
   USBSerial.println("Starting display refresh...");
   USBSerial.flush();
@@ -1590,323 +1517,7 @@ void drawDashboard() {
   
   do {
     feedWatchdog();
-    display.fillScreen(GxEPD_WHITE);
-    
-    const int margin = 20;
-    const int innerPad = 18;
-    
-    int16_t tx1, ty1;
-    uint16_t tw, th;
-    
-    const int headerH = 70;
-    const int topAnchor = 121;
-    const int bottomAnchor = H - 12;
-    const int labelToValue = 36;
-    const int barGapAbove = 16;
-    const int barH = 34;
-    const int barGapBelow = 20;
-    const int headerGapSmall = 30;
-    const int sectionGap = 51;
-    
-    // ===== HEADER =====
-    display.fillRect(0, 0, W, headerH, C_HEADER);
-    display.setFont(&fonnts_com_Maison_Neue_Bold24pt7b);
-    display.setTextColor(GxEPD_WHITE);
-    
-    String headerText = getHeaderTitle();
-    display.getTextBounds(headerText, 0, 0, &tx1, &ty1, &tw, &th);
-    display.setCursor((W - tw) / 2, 48);
-    display.print(headerText);
-    
-    // ===== DISTANCE SECTION =====
-    int distLabelY = topAnchor;
-    
-    display.setFont(&fonnts_com_Maison_Neue_Bold18pt7b);
-    display.setTextColor(C_TEXT_DIM);
-    display.setCursor(margin + innerPad, distLabelY);
-    display.print("DISTANCE");
-    
-    int distValueY = distLabelY + labelToValue;
-    display.setFont(&fonnts_com_Maison_Neue_Light15pt7b);
-    display.setTextColor(GxEPD_BLACK);
-    display.setCursor(margin + innerPad, distValueY);
-    display.print(String(kmDone, 1) + " km / " + String((int)YEARLY_GOAL) + " km");
-    
-    // Progress bar (capped at 100%)
-    int barX = margin + innerPad;
-    int barY = distValueY + barGapAbove;
-    int barW = (W - 2 * margin) - 2 * innerPad;
-    
-    display.drawRect(barX, barY, barW, barH, GxEPD_BLACK);
-    display.drawRect(barX + 1, barY + 1, barW - 2, barH - 2, GxEPD_BLACK);
-    
-    int fillW = (int)((barW - 4) * displayPct);
-    if (fillW > 0) {
-      display.fillRect(barX + 2, barY + 2, fillW, barH - 4, GxEPD_GREEN);
-    }
-    
-    // ── Change #2: below-bar text ─────────────────────────────────────────────
-    int pctTextY = barY + barH + barGapBelow;
-    display.setFont(&fonnts_com_Maison_Neue_Bold9pt7b);
-    display.setTextColor(GxEPD_BLACK);
-    display.setCursor(barX, pctTextY);
-    
-    if (goalExceeded) {
-      // Show how much above goal
-      float kmAbove  = kmDone - YEARLY_GOAL;
-      float pctAbove = (pct - 1.0f) * 100.0f;
-      char aboveBuf[64];
-      snprintf(aboveBuf, sizeof(aboveBuf),
-               "+%.1f%% above goal  +%.1f km above goal",
-               pctAbove, kmAbove);
-      display.print(aboveBuf);
-    } else {
-      // Normal: remaining to go
-      float kmToGo = YEARLY_GOAL - kmDone;
-      if (kmToGo < 0) kmToGo = 0;
-      char remBuf[64];
-      snprintf(remBuf, sizeof(remBuf),
-               "%.1f%% of goal  %.1f km to go",
-               displayPct * 100.0f, kmToGo);
-      display.print(remBuf);
-    }
-    
-    // ===== RUNS / TIME / LAST ROUTE =====
-    int runsLabelY = pctTextY + sectionGap;
-    int runsValueY = runsLabelY + labelToValue;
-    
-    int colGap = 14;
-    int colW = (W - 2 * margin - 2 * colGap) / 3;
-    int x1 = margin;
-    int x2 = margin + colW + colGap;
-    int x3 = margin + 2 * (colW + colGap);
-    
-    // Activities panel
-    display.setFont(&fonnts_com_Maison_Neue_Bold18pt7b);
-    display.setTextColor(C_TEXT_DIM);
-    display.setCursor(x1 + innerPad, runsLabelY);
-    display.print(getActivityLabel());
-    display.setFont(&fonnts_com_Maison_Neue_Light15pt7b);
-    display.setTextColor(GxEPD_BLACK);
-    display.setCursor(x1 + innerPad, runsValueY);
-    display.print(String(activitiesCount));
-    
-    // Time panel - centered
-    display.setFont(&fonnts_com_Maison_Neue_Bold18pt7b);
-    display.setTextColor(C_TEXT_DIM);
-    display.getTextBounds("TIME", 0, 0, &tx1, &ty1, &tw, &th);
-    display.setCursor(x2 + (colW - tw) / 2, runsLabelY);
-    display.print("TIME");
-    
-    int hours = (int)timeHours;
-    int minutes = (int)((timeHours - hours) * 60);
-    String timeStr = String(hours) + "h " + String(minutes) + "m";
-    display.setFont(&fonnts_com_Maison_Neue_Light15pt7b);
-    display.setTextColor(GxEPD_BLACK);
-    display.getTextBounds(timeStr, 0, 0, &tx1, &ty1, &tw, &th);
-    display.setCursor(x2 + (colW - tw) / 2, runsValueY);
-    display.print(timeStr);
-    
-    // Last Route panel
-    int routeTopY = runsLabelY - 32;
-    int routeH = H - routeTopY - 30;
-    display.fillRect(x3, routeTopY, colW, routeH, GxEPD_WHITE);
-    
-    display.setFont(&fonnts_com_Maison_Neue_Bold18pt7b);
-    display.setTextColor(C_TEXT_DIM);
-    display.setCursor(x3 + innerPad, runsLabelY);
-    display.print("LAST ROUTE");
-    
-    int titleAreaHeight = 45;
-    int polylineAreaX = x3;
-    int polylineAreaY = routeTopY + titleAreaHeight;
-    int polylineAreaW = colW;
-    int polylineAreaH = routeH - titleAreaHeight;
-    
-    if (lastPolyline.length() > 0) {
-      std::vector<Point> pts = decodePolyline(lastPolyline);
-      
-      if (pts.size() >= 2) {
-        float minLat = pts[0].lat, maxLat = pts[0].lat;
-        float minLon = pts[0].lon, maxLon = pts[0].lon;
-        for (auto &p : pts) {
-          if (p.lat < minLat) minLat = p.lat;
-          if (p.lat > maxLat) maxLat = p.lat;
-          if (p.lon < minLon) minLon = p.lon;
-          if (p.lon > maxLon) maxLon = p.lon;
-        }
-        
-        float latRange = maxLat - minLat;
-        if (latRange < 1e-6) latRange = 1e-6;
-        float lonRange = maxLon - minLon;
-        if (lonRange < 1e-6) lonRange = 1e-6;
-        
-        int drawMargin = 2;
-        int drawWidth  = polylineAreaW - (2 * drawMargin);
-        int drawHeight = polylineAreaH - (2 * drawMargin);
-        
-        float routeAspect = lonRange / latRange;
-        float zoneAspect  = (float)drawWidth / (float)drawHeight;
-        
-        int actualDrawWidth, actualDrawHeight;
-        int offsetX = 0, offsetY = 0;
-        
-        if (routeAspect > zoneAspect) {
-          actualDrawWidth  = drawWidth;
-          actualDrawHeight = (int)(drawWidth / routeAspect);
-          offsetY = (drawHeight - actualDrawHeight) / 2;
-        } else {
-          actualDrawHeight = drawHeight;
-          actualDrawWidth  = (int)(drawHeight * routeAspect);
-          offsetX = (drawWidth - actualDrawWidth) / 2;
-        }
-        
-        int drawX = polylineAreaX + drawMargin;
-        int drawY = polylineAreaY + drawMargin;
-        
-        for (size_t i = 1; i < pts.size(); i++) {
-          float normLon0 = (pts[i - 1].lon - minLon) / lonRange;
-          float normLat0 = (pts[i - 1].lat - minLat) / latRange;
-          float normLon1 = (pts[i].lon - minLon) / lonRange;
-          float normLat1 = (pts[i].lat - minLat) / latRange;
-          
-          int px0 = drawX + offsetX + (int)(normLon0 * actualDrawWidth);
-          int py0 = drawY + offsetY + (int)((1.0 - normLat0) * actualDrawHeight);
-          int px1 = drawX + offsetX + (int)(normLon1 * actualDrawWidth);
-          int py1 = drawY + offsetY + (int)((1.0 - normLat1) * actualDrawHeight);
-          
-          display.drawLine(px0, py0, px1, py1, GxEPD_BLACK);
-          display.drawLine(px0 + 1, py0, px1 + 1, py1, GxEPD_BLACK);
-        }
-      }
-    }
-    
-    // ===== LATEST ACTIVITY PANEL =====
-    int latestLabelY = runsValueY + sectionGap;
-    int latestW = colW * 2 + colGap;
-    
-    // Row 1: sport-specific label (e.g. "LATEST RIDE")
-    display.setFont(&fonnts_com_Maison_Neue_Bold18pt7b);
-    display.setTextColor(C_TEXT_DIM);
-    display.setCursor(margin + innerPad, latestLabelY);
-    display.print(getLatestActivityLabel());
-    
-    // Row 2: date
-    int dateNameY = latestLabelY + labelToValue;
-    display.setFont(&fonnts_com_Maison_Neue_Light15pt7b);
-    display.setTextColor(GxEPD_BLACK);
-    display.setCursor(margin + innerPad, dateNameY);
-    if (lastDateStr.length() > 0) {
-      display.print(lastDateStr);
-    } else if (lastTitle.length() > 0) {
-      display.print(lastTitle);
-    }
-    
-    // Row 3: column headers
-    int colHeaderY = dateNameY + headerGapSmall;
-    int col1X = margin + innerPad;
-    int col2X = margin + innerPad + (latestW - 2 * innerPad) / 3;
-    int col3X = margin + innerPad + 2 * (latestW - 2 * innerPad) / 3;
-    
-    display.setFont(&fonnts_com_Maison_Neue_Bold9pt7b);
-    display.setTextColor(GxEPD_BLACK);
-    display.setCursor(col1X, colHeaderY);
-    display.print("Distance");
-    display.setCursor(col2X, colHeaderY);
-    // ── Change #4: cycling shows "Avg Speed" instead of "Pace" ───────────────
-    if (SPORT_TYPE == SPORT_RIDE) {
-      display.print("Avg Speed");
-    } else {
-      display.print("Pace");
-    }
-    display.setCursor(col3X, colHeaderY);
-    display.print("Time");
-    
-    // Row 4: values
-    int valY = colHeaderY + headerGapSmall;
-    display.setFont(&fonnts_com_Maison_Neue_Light15pt7b);
-    display.setTextColor(GxEPD_BLACK);
-    
-    if (lastDistKm > 0) {
-      display.setCursor(col1X, valY);
-      display.print(String(lastDistKm, 2) + " km");
-      
-      // ── Change #4: speed vs pace logic ────────────────────────────────────
-      display.setCursor(col2X, valY);
-      if (SPORT_TYPE == SPORT_RIDE) {
-        // Average speed in km/h
-        if (lastAvgSpeedKph > 0.1f) {
-          char speedBuf[16];
-          snprintf(speedBuf, sizeof(speedBuf), "%.1f km/h", lastAvgSpeedKph);
-          display.print(speedBuf);
-        } else {
-          display.print("--");
-        }
-      } else {
-        // Pace in min:sec /km (all non-cycling sports)
-        if (lastDistKm > 0.01) {
-          int totalPaceSecs = (int)(lastMovingSecs / lastDistKm);
-          int paceMin = totalPaceSecs / 60;
-          int paceSec = totalPaceSecs % 60;
-          char paceBuf[12];
-          snprintf(paceBuf, sizeof(paceBuf), "%d:%02d /km", paceMin, paceSec);
-          display.print(paceBuf);
-        } else {
-          display.print("--");
-        }
-      }
-      
-      display.setCursor(col3X, valY);
-      int totalMin = lastMovingSecs / 60;
-      int timeSec  = lastMovingSecs % 60;
-      if (totalMin >= 60) {
-        int timeH = totalMin / 60;
-        int timeM = totalMin % 60;
-        char timeBuf[16];
-        snprintf(timeBuf, sizeof(timeBuf), "%dh %02dm", timeH, timeM);
-        display.print(timeBuf);
-      } else {
-        char timeBuf[16];
-        snprintf(timeBuf, sizeof(timeBuf), "%dm %02ds", totalMin, timeSec);
-        display.print(timeBuf);
-      }
-    } else {
-      display.setCursor(col1X, valY); display.print("--");
-      display.setCursor(col2X, valY); display.print("--");
-      display.setCursor(col3X, valY); display.print("--");
-    }
-    
-    // ===== STATUS INDICATOR =====
-    char displayStr[40];
-    
-    if (lowBatteryMode) {
-      snprintf(displayStr, sizeof(displayStr), "Battery: %.0f%%", batteryPercentage);
-      display.setTextColor(GxEPD_RED);
-      display.setFont(&fonnts_com_Maison_Neue_Bold9pt7b);
-    } else if (isUsbConnected) {
-      if (batteryPercentage >= 100) {
-        snprintf(displayStr, sizeof(displayStr), "Charged: 100%%");
-        display.setTextColor(GxEPD_GREEN);
-        display.setFont(&fonnts_com_Maison_Neue_Bold9pt7b);
-      } else if (isCharging) {
-        snprintf(displayStr, sizeof(displayStr), "Charging: %.0f%%", batteryPercentage);
-        display.setTextColor(GxEPD_BLACK);
-        display.setFont(&fonnts_com_Maison_Neue_Light9pt7b);
-      } else {
-        snprintf(displayStr, sizeof(displayStr), "Battery: %.0f%%", batteryPercentage);
-        display.setTextColor(GxEPD_BLACK);
-        display.setFont(&fonnts_com_Maison_Neue_Light9pt7b);
-      }
-    } else {
-      snprintf(displayStr, sizeof(displayStr), "Updated: %s", lastUpdateTime.c_str());
-      display.setTextColor(GxEPD_BLACK);
-      display.setFont(&fonnts_com_Maison_Neue_Light9pt7b);
-    }
-    
-    display.getTextBounds(displayStr, 0, 0, &tx1, &ty1, &tw, &th);
-    display.setCursor(W - tw - margin, H - 12);
-    display.print(displayStr);
-    
+    dashboardDraw(display, data, LAYOUT.c_str());
   } while (display.nextPage());
   
   epd_wait_busy();

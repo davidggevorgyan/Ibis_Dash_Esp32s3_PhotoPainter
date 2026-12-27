@@ -118,6 +118,7 @@ then finish the remaining steps in the app.
 |---------|--------------|
 | Name | Used in the header, for example "Sam's Strava Stats" |
 | Title | Optional; replaces the whole header |
+| Layout | **Classic** (default): red header, goal bar and latest activity. **Editorial**: large season distance beside a red panel for the latest activity. On both, the black line on the progress bar is where you need to be today to finish on target. Past your goal, the bar stands for the distance done, the line marks the goal and the extra changes colour |
 | Sport | Run, Ride, Swim, Hike or Walk. Ride counts all cycling types |
 | Goal (km) | Your target for the tracking period |
 | Tracking period | Year, month or week |
@@ -129,8 +130,8 @@ version and accepts a firmware file.
 The settings page uses a Strava-inspired light design with orange gradients and responsive
 cards: two columns on larger screens, one on phones. All styling is served by the frame,
 so it also works on the setup hotspot without internet. Colours and surfaces use shared
-CSS variables in `firmware/web_pages.h` as a foundation for future themes; theme selection
-is not implemented yet. This changes the settings page, not the e-paper dashboard.
+CSS variables in `firmware/web_pages.h`. The Layout section picks how the e-paper
+dashboard looks; the settings page itself keeps one design.
 Password and client-secret fields have a **Show / Hide** button to inspect exactly what
 you typed, including spaces. Saved secrets are never sent back to the page.
 
@@ -145,6 +146,11 @@ while the screen redraws. On battery the frame sleeps: press KEY to open the pag
     tools/setup.sh          # once: pinned tools into ~/.stravaframe-tools
     tools/build.sh 1.0.0    # build/stravaframe.bin
     tools/flash.sh          # update over USB
+    tools/preview.sh        # draw every layout with sample data in build/preview/
+
+To add a layout, write `firmware/layout_<id>.cpp`, declare it in `firmware/layouts.h` and add
+one line to `LAYOUT_LIST` in `firmware/layout_logic.h`; the settings page lists it itself.
+Then run `tools/preview.sh` to make its thumbnail (`firmware/layout_previews.h`).
 
 The scripts run on macOS (Apple Silicon); `setup.sh` and `build.sh` also run on x86-64
 Linux. On Linux, the build also needs pyserial installed for the system `python3`
@@ -194,6 +200,8 @@ See the [quick start guide](docs/QUICKSTART.md) for battery life and the battery
 - Libraries: [GxEPD2](https://github.com/ZinggJM/GxEPD2),
   [ArduinoJson](https://arduinojson.org/),
   [XPowersLib](https://github.com/lewisxhe/XPowersLib). Data from the Strava API.
+- Dashboard font: [Barlow Condensed](https://github.com/jpt/barlow), SIL Open Font License
+  (`tools/fonts/OFL.txt`). Regenerate the bitmaps on macOS with `swift tools/make_fonts.swift`.
 
 ## License
 

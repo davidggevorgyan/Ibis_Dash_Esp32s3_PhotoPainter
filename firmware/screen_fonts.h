@@ -6,7 +6,7 @@
 #include <Fonts/FreeSansBold18pt7b.h>
 #include <Fonts/FreeSansBold24pt7b.h>
 
-// Old names kept until the Editorial screen replaces these layouts.
+// Old names still used by the setup and safe mode screens.
 #define fonnts_com_Maison_Neue_Bold9pt7b   FreeSansBold9pt7b
 #define fonnts_com_Maison_Neue_Bold18pt7b  FreeSansBold18pt7b
 #define fonnts_com_Maison_Neue_Bold24pt7b  FreeSansBold24pt7b

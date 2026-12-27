@@ -12,6 +12,8 @@
 #include "USBCDC.h"
 #include "firmware_version.h"
 #include "ota_update.h"
+#include "layout_logic.h"
+#include "layout_previews.h"
 #include "settings_logic.h"
 #include "settings_store.h"
 #include "web_auth.h"
@@ -277,9 +279,18 @@ static void getPage() {
   server.sendHeader("Cache-Control", "no-store");
   server.sendHeader("Content-Security-Policy",
                     "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
-                    "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+                    "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+                    "frame-ancestors 'none'");
   server.sendHeader("Referrer-Policy", "no-referrer");
   server.send_P(200, "text/html; charset=utf-8", SETTINGS_PAGE);
+}
+
+static void getPreview() {
+  for (const LayoutPreview &preview : LAYOUT_PREVIEWS) {
+    if (server.uri() == preview.path) {
+      return server.send_P(200, "image/png", reinterpret_cast<PGM_P>(preview.png), preview.size);
+    }
+  }
 }
 
 static void getState() {
@@ -321,6 +332,13 @@ static void getSettings() {
   doc["goal"] = s.goal;
   doc["refreshHours"] = s.refreshHours;
   doc["trackPeriod"] = s.trackPeriod;
+  doc["layout"] = s.layout;
+  JsonArray layouts = doc["layouts"].to<JsonArray>();
+  for (const LayoutInfo &layout : LAYOUTS) {
+    JsonObject entry = layouts.add<JsonObject>();
+    entry["id"] = layout.id;
+    entry["name"] = layout.name;
+  }
   doc["clientID"] = s.clientId;
   doc["passwordSet"] = s.wifiPassword.length() > 0;
   doc["clientSecretSet"] = s.clientSecret.length() > 0;
@@ -346,6 +364,7 @@ static void postSettings() {
   if (server.hasArg("goal")) s.goal = server.arg("goal").toFloat();
   if (server.hasArg("refreshHours")) s.refreshHours = server.arg("refreshHours").toInt();
   if (server.hasArg("trackPeriod")) s.trackPeriod = server.arg("trackPeriod").toInt();
+  if (server.hasArg("layout")) s.layout = server.arg("layout");
   const String clientId = trimmed(server.arg("clientID").c_str()).c_str();
   if (server.hasArg("clientID")) s.clientId = clientId;
   // Blank keeps the saved secret; the Wi-Fi fields are never taken from here.
@@ -358,7 +377,8 @@ static void postSettings() {
 
   bool credentialsChanged = s.clientId != saved.clientId || s.clientSecret.length() > 0 || s.refreshToken.length() > 0;
   bool changed = credentialsChanged || s.name != saved.name || s.title != saved.title || s.sport != saved.sport ||
-                 s.goal != saved.goal || s.refreshHours != saved.refreshHours || s.trackPeriod != saved.trackPeriod;
+                 s.goal != saved.goal || s.refreshHours != saved.refreshHours || s.trackPeriod != saved.trackPeriod ||
+                 s.layout != saved.layout;
   if (changed) {
     const String problem = settingsSave(s);
     if (problem.length() > 0) return fail(400, problem);
@@ -495,6 +515,7 @@ static void addRoutes() {
   static const char *headers[] = {"Cookie", "Host", "Origin"};
   server.collectHeaders(headers, 3);
   route("/", HTTP_GET, getPage, false);
+  for (const LayoutPreview &preview : LAYOUT_PREVIEWS) route(preview.path, HTTP_GET, getPreview, true);
   route("/api/state", HTTP_GET, getState, false);
   route("/api/setup", HTTP_POST, postSetup, false);
   route("/api/login", HTTP_POST, postLogin, false);

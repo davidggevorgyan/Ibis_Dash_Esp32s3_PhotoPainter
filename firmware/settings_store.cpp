@@ -1,5 +1,6 @@
 #include "settings_store.h"
 #include <Preferences.h>
+#include "layout_logic.h"
 #include "settings_logic.h"
 
 static String merged(const String &saved, const String &incoming) {
@@ -26,6 +27,7 @@ Settings settingsLoad() {
   s.goal         = prefs.getFloat("goal", 1000.0);
   s.refreshHours = prefs.getInt("refreshHours", 12);
   s.trackPeriod  = prefs.getInt("trackPeriod", 0);
+  s.layout       = LAYOUTS[layoutIndex(prefs.getString("layout", "").c_str())].id;
   prefs.end();
   return s;
 }
@@ -35,6 +37,8 @@ String settingsSave(const Settings &incoming) {
   if (!validNumbers(incoming.goal, incoming.refreshHours, incoming.trackPeriod)) {
     return "Goal must be 1-100000, refresh 1-168 hours, period 0-2";
   }
+
+  if (!validLayout(incoming.layout.c_str())) return "Unknown layout";
 
   Settings saved = settingsLoad();
   Preferences prefs;
@@ -50,6 +54,7 @@ String settingsSave(const Settings &incoming) {
   ok &= prefs.putFloat("goal", incoming.goal) > 0;
   ok &= prefs.putInt("refreshHours", incoming.refreshHours) > 0;
   ok &= prefs.putInt("trackPeriod", incoming.trackPeriod) > 0;
+  ok &= put(prefs, "layout", incoming.layout);
   prefs.end();
   return ok ? "" : "Could not write settings";
 }

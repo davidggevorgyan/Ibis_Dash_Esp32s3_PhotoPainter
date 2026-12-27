@@ -1,0 +1,161 @@
+#pragma once
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+// Text and route calculations for the dashboard, kept free of hardware for host tests.
+
+struct Point {
+  float lat;
+  float lon;
+};
+
+// Google encoded polyline, as sent by Strava. Stops at a cut-off value.
+inline std::vector<Point> decodePolyline(const std::string &encoded) {
+  std::vector<Point> points;
+  size_t index = 0;
+  auto next = [&](int &total) {
+    int shift = 0;
+    uint32_t result = 0;
+    while (index < encoded.size() && shift < 32) {
+      int chunk = encoded[index++] - 63;
+      result |= (uint32_t)(chunk & 0x1f) << shift;
+      shift += 5;
+      if (chunk < 0x20) {
+        total += (result & 1) ? ~(int)(result >> 1) : (int)(result >> 1);
+        return true;
+      }
+    }
+    return false;
+  };
+  int lat = 0, lon = 0;
+  while (next(lat) && next(lon)) points.push_back({lat * 1e-5f, lon * 1e-5f});
+  return points;
+}
+
+inline std::string upperCase(std::string text) {
+  for (char &c : text) {
+    if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+  }
+  return text;
+}
+
+inline std::string withThousands(long value) {
+  std::string text = std::to_string(value);
+  for (int i = (int)text.size() - 3; i > 0; i -= 3) text.insert(i, ",");
+  return text;
+}
+
+// Whole kilometres from 100 up, one decimal below. Always rounds down, so the
+// screen never shows a goal that has not been reached.
+inline std::string formatTotalKm(float km) {
+  if (km >= 100) return withThousands((long)(km + 0.001f));
+  int tenths = (int)(km * 10 + 0.001f);
+  return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10);
+}
+
+struct GoalText {
+  std::string done;  // "87.5% of 2,400 km"
+  std::string rest;  // "300 km to go" or "120 km over"
+};
+
+inline GoalText goalText(float km, float goal) {
+  if (goal <= 0) return {};
+  float difference = std::fabs(goal - km);
+  char percent[16];
+  snprintf(percent, sizeof(percent), "%.1f%%", km / goal * 100);
+  char rest[32];
+  if (difference < 10) {
+    snprintf(rest, sizeof(rest), "%.1f km", difference);
+  } else {
+    snprintf(rest, sizeof(rest), "%s km", withThousands(std::lround(difference)).c_str());
+  }
+  return {std::string(percent) + " of " + withThousands(std::lround(goal)) + " km",
+          std::string(rest) + (km > goal ? " over" : " to go")};
+}
+
+// "182:40" (hours:minutes)
+inline std::string formatHours(float hours) {
+  long minutes = std::lround(hours * 60);
+  char text[24];
+  snprintf(text, sizeof(text), "%ld:%02ld", minutes / 60, minutes % 60);
+  return text;
+}
+
+// "41:35" or "1:02:35"
+inline std::string formatDuration(int seconds) {
+  char text[24];
+  if (seconds >= 3600) {
+    snprintf(text, sizeof(text), "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+  } else {
+    snprintf(text, sizeof(text), "%d:%02d", seconds / 60, seconds % 60);
+  }
+  return text;
+}
+
+// Minutes and seconds per kilometre.
+inline std::string formatPace(int seconds, float km) {
+  if (km <= 0.01f) return "--";
+  return formatDuration((int)(seconds / km));
+}
+
+// "2026-12-24" becomes "THU 24 DEC". Other text is only upper-cased.
+inline std::string formatActivityDate(const std::string &date) {
+  int year = 0, month = 0, day = 0;
+  if (sscanf(date.c_str(), "%4d-%2d-%2d", &year, &month, &day) != 3 || month < 1 || month > 12 || day < 1 ||
+      day > 31) {
+    return upperCase(date);
+  }
+  static const char *const days[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
+  static const char *const months[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+                                       "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+  static const int offsets[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};  // Sakamoto's method
+  int y = month < 3 ? year - 1 : year;
+  int weekday = (y + y / 4 - y / 100 + y / 400 + offsets[month - 1] + day) % 7;
+  return std::string(days[weekday]) + " " + std::to_string(day) + " " + months[month - 1];
+}
+
+// Past the goal by enough to show: the progress bar then stands for the distance done.
+inline bool overGoal(float km, float goal) { return goal > 0 && km - goal >= 0.1f; }
+
+// Share of the goal due by the end of today, at an even pace. period as below; month is 1-12,
+// yearDay counts from 0 and weekDay from 0 = Sunday, as in struct tm.
+inline float targetShare(int period, int year, int month, int day, int yearDay, int weekDay) {
+  const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+  if (period == 2) return ((weekDay + 6) % 7 + 1) / 7.0f;  // weeks start on Monday
+  if (period == 1) {
+    static const int lengths[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    return (float)day / (lengths[(month - 1) % 12] + (month == 2 && leap ? 1 : 0));
+  }
+  return (yearDay + 1) / (leap ? 366.0f : 365.0f);
+}
+
+// The header of the Classic layout.
+inline std::string classicTitle(const std::string &custom, const std::string &name, int period, int year, int month,
+                                int week) {
+  if (!custom.empty()) return custom;
+  std::string title = name.empty() ? "Strava Stats " : name + "'s Strava Stats ";
+  if (period == 2) return title + "Week " + std::to_string(week);
+  if (period == 1) {
+    static const char *const months[] = {"January", "February", "March",     "April",   "May",      "June",
+                                         "July",    "August",   "September", "October", "November", "December"};
+    return title + months[month < 1 ? 0 : month > 12 ? 11 : month - 1];
+  }
+  return title + std::to_string(year);
+}
+
+// period: 0 = year, 1 = month, 2 = week. year is 0 before the clock is known.
+inline std::string dashboardTitle(const std::string &custom, int period, int year, int month, int week) {
+  if (!custom.empty()) return upperCase(custom);
+  if (year <= 0) return "STRAVA STATS";
+  if (period == 2) return "WEEK " + std::to_string(week) + " OF " + std::to_string(year);
+  if (period == 1 && month >= 1 && month <= 12) {
+    static const char *const months[] = {"JANUARY", "FEBRUARY", "MARCH",     "APRIL",   "MAY",      "JUNE",
+                                         "JULY",    "AUGUST",   "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"};
+    return std::string(months[month - 1]) + " " + std::to_string(year);
+  }
+  return "THE " + std::to_string(year) + " SEASON";
+}
