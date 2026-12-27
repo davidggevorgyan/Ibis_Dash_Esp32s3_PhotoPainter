@@ -320,3 +320,9 @@ The name is **Stravaframe** (`stravaframe` in URLs and file names). "Ibis" stays
 - [ ] **Step 2:** Confirm settings survived, a Strava fetch and an OTA check work with the server running, and sleep and wake behave as before.
 - [ ] **Step 3:** README: setup from a phone replaces the setup app steps; KEY in the buttons table. Update `docs/QUICKSTART.md` the same way.
 - [ ] **Step 4:** Release `v1.1.0` on the fork and confirm the frame installs it.
+
+### Task 10: Test with the user what has not been tried (end of the phase)
+
+- [ ] **Step 1:** First-time firmware install: follow the written instructions exactly as a new owner would, and fix whatever is unclear or wrong.
+- [ ] **Step 2:** Brand new setup from a phone: hold KEY 10 seconds, then set up again. This removes the saved passwords and Strava secrets, so have them at hand first. It keeps the Wi-Fi name, so also check what a frame with no saved network shows.
+- [ ] **Step 3:** Network setup over the hotspot: router off, join the hotspot, open the page, then change Wi-Fi.
