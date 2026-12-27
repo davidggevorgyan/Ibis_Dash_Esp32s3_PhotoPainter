@@ -11,7 +11,10 @@ bool webTakeRefreshRequest();
 bool webTakeWifiRequest(String &ssid, String &password);
 void webSetWifiResult(bool ok);
 
+struct DashboardData;
+
 // Provided by the sketch.
+DashboardData dashboardData();  // what the screen would show now
 void applySavedSettings(bool credentialsChanged);
 bool updatePowerOk();  // on USB power, or the battery is full enough to install firmware
 String latestActivityName();  // as the header would show it, or ""

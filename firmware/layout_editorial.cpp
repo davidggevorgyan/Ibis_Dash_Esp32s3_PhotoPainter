@@ -15,7 +15,8 @@ static const int PANEL = 548;
 static const int PANEL_LEFT = 576;
 static const int PANEL_RIGHT = 776;
 
-static void drawTotal(Adafruit_GFX &gfx, const DashboardData &data) {
+static void drawTotal(Adafruit_GFX &gfx, const DashboardData &data, Parts &parts) {
+  parts.begin({"total", 24, 80, 504, 240});
   std::string total = formatTotal(data.distance);
   bool fits = textWidth(fontHuge, total, -2) <= LEFT_WIDTH;
   const GFXfont &font = fits ? fontHuge : fontLarge;
@@ -24,7 +25,8 @@ static void drawTotal(Adafruit_GFX &gfx, const DashboardData &data) {
   drawText(gfx, fontUnit, LEFT, 312, data.unitWord(), GxEPD_BLACK, 10);
 }
 
-static void drawProgress(Adafruit_GFX &gfx, const DashboardData &data) {
+static void drawProgress(Adafruit_GFX &gfx, const DashboardData &data, Parts &parts) {
+  parts.begin({"progress", LEFT, 344, LEFT_WIDTH, 52});
   float done = progressDone(data.distance, data.goal);
   gfx.fillRect(LEFT, 356, LEFT_WIDTH, 2, GxEPD_BLACK);
   gfx.fillRect(LEFT, 353, (int)(LEFT_WIDTH * done), 8, GxEPD_RED);
@@ -38,7 +40,7 @@ static void drawProgress(Adafruit_GFX &gfx, const DashboardData &data) {
   }
   if (tick >= 0) {
     int x = LEFT + (int)(LEFT_WIDTH * tick);
-    gfx.fillRect(std::min(x - 1, LEFT + LEFT_WIDTH - 3), 348, 3, 18, GxEPD_BLACK);
+    gfx.fillRect(std::max(LEFT, std::min(x - 1, LEFT + LEFT_WIDTH - 3)), 348, 3, 18, GxEPD_BLACK);
   }
 
   GoalText goal = goalText(data.distance, data.goal, data.unit());
@@ -55,11 +57,14 @@ static void drawProgress(Adafruit_GFX &gfx, const DashboardData &data) {
   drawText(gfx, fontText, x + 18, 385, goal.rest, GxEPD_BLACK);
 }
 
-static void drawCounts(Adafruit_GFX &gfx, const DashboardData &data) {
+static void drawCounts(Adafruit_GFX &gfx, const DashboardData &data, Parts &parts) {
   std::string label = activitiesLabel(data.sport);
+  parts.end();
   gfx.fillRect(LEFT, 402, LEFT_WIDTH, 1, GxEPD_BLACK);
+  parts.begin({"period1", LEFT, 410, 150, 62});
   drawText(gfx, fontLabel, LEFT, 427, label, GxEPD_BLACK, 3);
   drawText(gfx, fontValue, LEFT, 467, std::to_string(data.count), GxEPD_BLACK);
+  parts.begin({"period2", LEFT + 158, 410, LEFT_WIDTH - 158, 62});
   drawText(gfx, fontLabel, LEFT + 158, 427, data.sport == "Swim" ? "HOURS IN THE WATER" : "HOURS ON THE ROAD",
            GxEPD_BLACK, 3);
   drawText(gfx, fontValue, LEFT + 158, 467, formatHours(data.hours), GxEPD_BLACK);
@@ -74,8 +79,10 @@ static void drawRoute(Adafruit_GFX &gfx, const std::vector<Point> &route) {
   gfx.fillCircle(pixels[0].x, pixels[0].y, 10, GxEPD_BLACK);
 }
 
-static void drawLatest(Adafruit_GFX &gfx, const DashboardData &data) {
+static void drawLatest(Adafruit_GFX &gfx, const DashboardData &data, Parts &parts) {
+  parts.end();
   gfx.fillRect(PANEL, 0, gfx.width() - PANEL, gfx.height(), GxEPD_RED);
+  parts.begin({"heading", PANEL_LEFT, 22, 218, 24});
   drawText(gfx, fontLabel, PANEL_LEFT, 40, "LATEST " + upperCase(data.sport), GxEPD_WHITE, 3);
   std::string date = data.date.empty() ? upperCase(data.note) : formatActivityDate(data.date);
   if (date.empty()) date = "--";
@@ -83,14 +90,18 @@ static void drawLatest(Adafruit_GFX &gfx, const DashboardData &data) {
   const GFXfont &dateFont = textWidth(fontValue, date) <= dateWidth  ? fontValue
                             : textWidth(fontUnit, date) <= dateWidth ? fontUnit
                                                                      : fontLabel;
+  parts.begin({"date", PANEL_LEFT, 46, 218, 46});
   drawText(gfx, dateFont, PANEL_LEFT, 82, fittedText(dateFont, date, dateWidth), GxEPD_WHITE);
+  parts.begin({"route", PANEL_LEFT - 5, 97, 210, 184});
   drawRoute(gfx, data.route);
 
   bool latest = data.lastDistance > 0;
   char distance[16] = "--";
   if (latest) snprintf(distance, sizeof(distance), "%.*f", data.lastDistance < 100 ? 2 : 1, data.lastDistance);
+  parts.begin({"latest1", PANEL_LEFT - 2, 284, 226, 106});
   drawText(gfx, fontDistance, PANEL_LEFT - 2, 358, distance, GxEPD_WHITE);
   drawText(gfx, fontLabel, PANEL_LEFT, 383, data.unitWord(), GxEPD_WHITE, 3);
+  parts.end();
   gfx.fillRect(PANEL_LEFT, 394, PANEL_RIGHT - PANEL_LEFT, 2, GxEPD_WHITE);
   if (!latest) return;
 
@@ -103,30 +114,41 @@ static void drawLatest(Adafruit_GFX &gfx, const DashboardData &data) {
     snprintf(text, sizeof(text), "%.1f", data.lastSpeed);
     speed = text;
   }
+  const std::string speedUnit = ride ? std::string(data.speedUnit()) : std::string("/") + data.unit();
+  const int speedWidth = textWidth(fontUnit, speed) + 4 + textWidth(fontLabel, speedUnit);
+  parts.begin({"latest2", PANEL_LEFT, 400, speedWidth, 44});
   int x = drawText(gfx, fontUnit, PANEL_LEFT, 434, speed, GxEPD_WHITE);
-  drawText(gfx, fontLabel, x + 4, 434, ride ? std::string(data.speedUnit()) : std::string("/") + data.unit(),
-           GxEPD_WHITE);
+  drawText(gfx, fontLabel, x + 4, 434, speedUnit, GxEPD_WHITE);
   std::string duration = formatDuration(data.lastSeconds);
-  drawText(gfx, fontUnit, PANEL_RIGHT + 4 - textWidth(fontUnit, duration), 434, duration, GxEPD_WHITE);
+  const int durationRight = PANEL_RIGHT + 4;
+  const bool fits = PANEL_LEFT + speedWidth + 8 + textWidth(fontUnit, duration) <= durationRight;
+  const GFXfont &durationFont = fits ? fontUnit : fontText;
+  const int durationWidth = textWidth(durationFont, duration);
+  parts.begin({"latest3", durationRight - durationWidth, 400, durationWidth, 44});
+  drawText(gfx, durationFont, durationRight - durationWidth, 434, duration, GxEPD_WHITE);
 }
 
-static void drawStatus(Adafruit_GFX &gfx, const DashboardData &data) {
+static void drawStatus(Adafruit_GFX &gfx, const DashboardData &data, Parts &parts) {
   if (data.status.empty()) return;
   int width = textWidth(fontLabel, data.status) + 14;
   int left = gfx.width() - 10 - width;
+  parts.begin({"status", left, 449, width, 23});
   gfx.fillRect(left, 449, width, 23, GxEPD_WHITE);
   drawText(gfx, fontLabel, left + 7, 467, data.status, data.statusColor);
 }
 
-void drawEditorial(Adafruit_GFX &gfx, const DashboardData &data) {
+void drawEditorial(Adafruit_GFX &gfx, const DashboardData &data, Parts &parts) {
   gfx.setTextWrap(false);
   gfx.fillScreen(GxEPD_WHITE);
+  parts.begin({"title", LEFT, 22, LEFT_WIDTH, 26});
   drawText(gfx, fontLabel, LEFT, 40, fittedText(fontLabel, upperCase(data.title), LEFT_WIDTH, 3), GxEPD_BLACK, 3);
+  parts.end();
   gfx.fillRect(LEFT, 54, LEFT_WIDTH, 2, GxEPD_BLACK);
-  drawTotal(gfx, data);
-  drawProgress(gfx, data);
-  drawCounts(gfx, data);
-  drawLatest(gfx, data);
-  drawStatus(gfx, data);
+  drawTotal(gfx, data, parts);
+  drawProgress(gfx, data, parts);
+  drawCounts(gfx, data, parts);
+  drawLatest(gfx, data, parts);
+  drawStatus(gfx, data, parts);
+  parts.end();
   gfx.setTextWrap(true);
 }

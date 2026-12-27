@@ -13,14 +13,25 @@ TEMPLATE = """\
 #include "layouts.h"
 
 // The screen is 800x480. DashboardData in dashboard.h lists everything you can show.
-void {draw}(Adafruit_GFX &gfx, const DashboardData &data) {{
+// Everything is drawn inside a part {{name, x, y, width, height}}. Parts never overlap, and those
+// side by side are at least 8 pixels apart. tests/check_layouts.sh checks it.
+void {draw}(Adafruit_GFX &gfx, const DashboardData &data, Parts &parts) {{
   gfx.setTextWrap(false);
   gfx.fillScreen(GxEPD_WHITE);
+  parts.begin({{"title", 32, 22, 736, 26}});
   drawText(gfx, fontLabel, 32, 40, fittedText(fontLabel, upperCase(data.title), 736, 3), GxEPD_BLACK, 3);
+  parts.begin({{"total", 24, 80, 752, 250}});
   drawText(gfx, fontHuge, 28, 260 - FONT_HUGE_SHIFT, formatTotal(data.distance), GxEPD_BLACK);
   drawText(gfx, fontUnit, 32, 320, data.unitWord(), GxEPD_BLACK, 10);
-  drawText(gfx, fontText, 32, 380, goalText(data.distance, data.goal, data.unit()).done, GxEPD_BLACK);
-  drawText(gfx, fontLabel, 32, 460, data.status, data.statusColor);
+  if (data.goal > 0) {{
+    parts.begin({{"progress", 32, 356, 736, 34}});
+    drawText(gfx, fontText, 32, 380, goalText(data.distance, data.goal, data.unit()).done, GxEPD_BLACK);
+  }}
+  if (!data.status.empty()) {{
+    parts.begin({{"status", 32, 442, 736, 26}});
+    drawText(gfx, fontLabel, 32, 460, data.status, data.statusColor);
+  }}
+  parts.end();
   gfx.setTextWrap(true);
 }}
 """
@@ -55,4 +66,4 @@ if __name__ == "__main__":
         add(Path(__file__).resolve().parent.parent, sys.argv[1], sys.argv[2])
     except ValueError as error:
         sys.exit(str(error))
-    print(f"Created firmware/layout_{sys.argv[1]}.cpp. Edit it, then run tools/preview.sh")
+    print(f"Created firmware/layout_{sys.argv[1]}.cpp. Edit it, then run tools/preview.sh and tests/check_layouts.sh")

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "dashboard_logic.h"
+#include "draw_helpers.h"
 
 // Everything a layout can show. Distances come with their unit, see Distances.
 struct DashboardData : Distances {
@@ -25,4 +26,5 @@ struct DashboardData : Distances {
 };
 
 // Draws with the layout of that id. Only draws, so it can run once per page of the display buffer.
+void dashboardDraw(Adafruit_GFX &gfx, const DashboardData &data, const std::string &layout, Parts &parts);
 void dashboardDraw(Adafruit_GFX &gfx, const DashboardData &data, const std::string &layout);

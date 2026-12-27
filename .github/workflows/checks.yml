@@ -24,4 +24,6 @@ jobs:
         with:
           name: layout-previews
           path: build/preview
+      - run: tests/check_layouts.sh
+      - run: tests/check_screens.py
       - run: tools/build.sh

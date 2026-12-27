@@ -10,10 +10,12 @@
 #include <esp_task_wdt.h>
 
 #include "USBCDC.h"
+#include "dashboard.h"
 #include "firmware_version.h"
 #include "ota_update.h"
 #include "layout_logic.h"
 #include "layout_previews.h"
+#include "preview_image.h"
 #include "settings_logic.h"
 #include "settings_store.h"
 #include "web_auth.h"
@@ -27,6 +29,8 @@ static const unsigned long REFRESH_DELAY_MS = 5000;
 static const unsigned long WIFI_DELAY_MS = 1000;
 static const unsigned long UPLOAD_STALL_MS = 10000;
 static const unsigned long UPLOAD_LIMIT_MS = 3UL * 60 * 1000;
+static const unsigned long PREVIEW_LIMIT_MS = 15000;
+static const size_t PREVIEW_PIECE = 4096;
 
 // Why an upload cannot be accepted now, or null.
 static const char *uploadProblem() {
@@ -293,6 +297,36 @@ static void getPreview() {
   }
 }
 
+// The screen as it would be drawn now, optionally with another layout.
+static void getPreviewImage() {
+  const String layout = server.hasArg("layout") ? server.arg("layout") : settingsLoad().layout;
+  if (!validLayout(layout.c_str())) return fail(400, "Unknown layout");
+  uint8_t *buffer = static_cast<uint8_t *>(ps_malloc(PreviewImage::SIZE));
+  if (!buffer) return fail(503, "Not enough memory for the preview");
+
+  const unsigned long started = millis();
+  PreviewImage image(buffer);
+  dashboardDraw(image, dashboardData(), layout.c_str());
+  const unsigned long drawn = millis();
+  server.sendHeader("Cache-Control", "no-store");
+  server.setContentLength(PreviewImage::SIZE);
+  server.send(200, "image/bmp", "");
+
+  // In pieces, so that a slow connection cannot outlast the watchdog. FrameServer closes it afterwards.
+  WiFiClient client = server.client();
+  size_t sent = 0;
+  while (sent < PreviewImage::SIZE && client.connected() && millis() - drawn < PREVIEW_LIMIT_MS) {
+    esp_task_wdt_reset();
+    const size_t count = min(PREVIEW_PIECE, PreviewImage::SIZE - sent);
+    const size_t written = client.write(buffer + sent, count);
+    sent += written;
+    if (written < count) break;
+  }
+  free(buffer);
+  USBSerial.printf("[web] preview %s: drawn in %lu ms, %s %lu ms\n", layout.c_str(), drawn - started,
+                   sent == PreviewImage::SIZE ? "sent in" : "stopped after", millis() - drawn);
+}
+
 static void getState() {
   JsonDocument doc;
   doc["mode"] = !authHasPassword() ? "setup" : loggedIn() ? "ready" : "login";
@@ -521,6 +555,7 @@ static void addRoutes() {
   route("/api/setup", HTTP_POST, postSetup, false);
   route("/api/login", HTTP_POST, postLogin, false);
   route("/api/logout", HTTP_POST, postLogout, true);
+  route("/api/preview.bmp", HTTP_GET, getPreviewImage, true);
   route("/api/settings", HTTP_GET, getSettings, true);
   route("/api/settings", HTTP_POST, postSettings, true);
   route("/api/wifi", HTTP_POST, postWifi, true);

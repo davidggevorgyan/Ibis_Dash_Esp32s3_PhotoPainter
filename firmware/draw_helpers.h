@@ -3,6 +3,25 @@
 
 #include <string>
 
+// A named rectangle of the screen. Everything a layout draws for it stays inside, and no two parts
+// of a screen may overlap. tests/check_layouts.sh checks both.
+struct Part {
+  const char *name;
+  int x;
+  int y;
+  int width;
+  int height;
+};
+
+// Told about each part just before it is drawn. The default ignores them.
+class Parts {
+ public:
+  virtual ~Parts() {}
+  virtual void begin(const Part &) {}
+  virtual void end() {}  // back to backgrounds and dividers
+  virtual void text(const GFXfont &font, const std::string &text) {}  // for text drawn without drawText()
+};
+
 // Drawing shared by the layouts. spacing is extra pixels between letters.
 
 // Width of the text as drawText() draws it.

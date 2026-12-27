@@ -75,7 +75,7 @@ static int textWidth(Adafruit_GFX &gfx, const GFXfont &font, const char *text) {
   return w;
 }
 
-void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
+void drawClassic(Adafruit_GFX &gfx, const DashboardData &data, Parts &parts) {
   const int W = gfx.width();
   const int H = gfx.height();
   const uint16_t accent = data.lowBattery ? GxEPD_BLUE : GxEPD_RED;
@@ -89,6 +89,7 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
   bool goalExceeded = overGoal(data.distance, data.goal);
   float displayPct = progressDone(data.distance, data.goal);
 
+  gfx.setTextWrap(false);
   gfx.fillScreen(GxEPD_WHITE);
 
   const int margin = 20;
@@ -108,10 +109,12 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
   const std::string fitted = fittedText(FreeSansBold24pt7b, data.title, W - 2 * margin);
   const char *header = fitted.c_str();
   int headerWidth = textWidth(gfx, FreeSansBold24pt7b, header);
+  parts.begin({"title", margin - 4, 8, W - 2 * margin + 8, 54});
   print(gfx, FreeSansBold24pt7b, GxEPD_WHITE, (W - headerWidth) / 2, 48, header);
 
   // ===== DISTANCE SECTION =====
   int distLabelY = topAnchor;
+  parts.begin({"total", margin + innerPad, distLabelY - 30, W - 2 * (margin + innerPad), 74});
   print(gfx, heading, accent, margin + innerPad, distLabelY, "DISTANCE");
 
   int distValueY = distLabelY + labelToValue;
@@ -123,6 +126,7 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
   int barY = distValueY + barGapAbove;
   int barW = (W - 2 * margin) - 2 * innerPad;
 
+  parts.begin({"progress", barX, barY - 6, barW, barH + 34});
   gfx.drawRect(barX, barY, barW, barH, GxEPD_BLACK);
   gfx.drawRect(barX + 1, barY + 1, barW - 2, barH - 2, GxEPD_BLACK);
 
@@ -162,10 +166,12 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
   int x3 = margin + 2 * (colW + colGap);
 
   std::string activities = activitiesLabel(data.sport);
+  parts.begin({"period1", x1 + innerPad, runsLabelY - 30, colW - innerPad, 74});
   print(gfx, heading, accent, x1 + innerPad, runsLabelY, activities.c_str());
   print(gfx, value, GxEPD_BLACK, x1 + innerPad, runsValueY, std::to_string(data.count).c_str());
 
   int timeLabelWidth = textWidth(gfx, heading, "TIME");
+  parts.begin({"period2", x2, runsLabelY - 30, colW, 74});
   print(gfx, heading, accent, x2 + (colW - timeLabelWidth) / 2, runsLabelY, "TIME");
 
   int hours = (int)data.hours;
@@ -176,7 +182,7 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
 
   int routeTopY = runsLabelY - 32;
   int routeH = H - routeTopY - 30;
-  gfx.fillRect(x3, routeTopY, colW, routeH, GxEPD_WHITE);
+  parts.begin({"route", x3 + 2, routeTopY, colW - 2, routeH});
   print(gfx, heading, accent, x3 + innerPad, runsLabelY, "LAST ROUTE");
   const int titleAreaHeight = 45;
   drawRoute(gfx, data.route, x3, routeTopY + titleAreaHeight, colW, routeH - titleAreaHeight);
@@ -186,10 +192,12 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
   int latestW = colW * 2 + colGap;
 
   std::string latest = "LATEST " + (knownSport(data.sport) ? upperCase(data.sport) : data.sport);
+  parts.begin({"heading", margin + innerPad, latestLabelY - 30, latestW - innerPad, 40});
   print(gfx, heading, accent, margin + innerPad, latestLabelY, latest.c_str());
 
   int dateNameY = latestLabelY + labelToValue;
   const std::string &date = data.date.empty() ? data.note : data.date;
+  parts.begin({"date", margin + innerPad, dateNameY - 22, latestW - innerPad, 30});
   print(gfx, value, GxEPD_BLACK, margin + innerPad, dateNameY, date.c_str());
 
   int colHeaderY = dateNameY + headerGapSmall;
@@ -198,23 +206,21 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
   int col3X = margin + innerPad + 2 * (latestW - 2 * innerPad) / 3;
 
   const bool ride = data.sport == "Ride";
-  print(gfx, small, GxEPD_BLACK, col1X, colHeaderY, "Distance");
-  print(gfx, small, GxEPD_BLACK, col2X, colHeaderY, ride ? "Avg Speed" : "Pace");
-  print(gfx, small, GxEPD_BLACK, col3X, colHeaderY, "Time");
-
-  int valY = colHeaderY + headerGapSmall;
+  std::string latestDistance = "--", latestSpeed = "--", latestTime = "--";
   if (data.lastDistance > 0) {
     snprintf(text, sizeof(text), "%.2f %s", data.lastDistance, data.unit());
-    print(gfx, value, GxEPD_BLACK, col1X, valY, text);
+    latestDistance = text;
 
-    snprintf(text, sizeof(text), "--");
     if (ride) {
-      if (data.lastSpeed > 0.1f) snprintf(text, sizeof(text), "%.1f %s", data.lastSpeed, data.speedUnit());
+      if (data.lastSpeed > 0.1f) {
+        snprintf(text, sizeof(text), "%.1f %s", data.lastSpeed, data.speedUnit());
+        latestSpeed = text;
+      }
     } else if (data.lastDistance > 0.01) {
       int pace = (int)(data.lastSeconds / data.lastDistance);
       snprintf(text, sizeof(text), "%d:%02d /%s", pace / 60, pace % 60, data.unit());
+      latestSpeed = text;
     }
-    print(gfx, value, GxEPD_BLACK, col2X, valY, text);
 
     int totalMin = data.lastSeconds / 60;
     if (totalMin >= 60) {
@@ -222,17 +228,27 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
     } else {
       snprintf(text, sizeof(text), "%dm %02ds", totalMin, data.lastSeconds % 60);
     }
-    print(gfx, value, GxEPD_BLACK, col3X, valY, text);
-  } else {
-    print(gfx, value, GxEPD_BLACK, col1X, valY, "--");
-    print(gfx, value, GxEPD_BLACK, col2X, valY, "--");
-    print(gfx, value, GxEPD_BLACK, col3X, valY, "--");
+    latestTime = text;
   }
+
+  const int valY = colHeaderY + headerGapSmall;
+  const int colWidth = col2X - col1X - 8;
+  auto column = [&](const char *name, int x, const char *label, const std::string &columnValue) {
+    parts.begin({name, x, colHeaderY - 16, colWidth, headerGapSmall + 24});
+    print(gfx, small, GxEPD_BLACK, x, colHeaderY, label);
+    print(gfx, value, GxEPD_BLACK, x, valY, columnValue.c_str());
+  };
+  column("latest1", col1X, "Distance", latestDistance);
+  column("latest2", col2X, ride ? "Avg Speed" : "Pace", latestSpeed);
+  column("latest3", col3X, "Time", latestTime);
 
   // ===== STATUS INDICATOR =====
   // Low battery and fully charged are coloured and bold.
   const GFXfont &statusFont = data.statusColor == GxEPD_BLACK ? FreeSans9pt7b : small;
   const char *status = data.status.c_str();
   int statusWidth = textWidth(gfx, statusFont, status);
+  parts.begin({"status", W - statusWidth - margin, H - 28, statusWidth + 4, 24});
   print(gfx, statusFont, data.statusColor, W - statusWidth - margin, H - 12, status);
+  parts.end();
+  gfx.setTextWrap(true);
 }
