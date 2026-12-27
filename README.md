@@ -35,6 +35,20 @@ get closer to your goal, from blue through red to yellow.
 
 <img src="docs/images/stravaframe-filled.jpg" width="800" alt="Filled number dashboard in a wooden frame on a desk, with a giant season distance filled from blue through red to yellow and a dashed line marking the goal">
 
+### Neon track
+
+Your season goal is one lap of a running track that lights up as you get closer,
+on a black screen.
+
+<img src="docs/images/stravaframe-neon.jpg" width="800" alt="Neon track dashboard in a wooden frame on a dark wall beside a neon bicycle sign, with a running track around the season distance, route and ride numbers">
+
+### Aurora ridge
+
+Your season goal is a summit under a sunrise sky, and the trail up to it lights up
+as you get closer.
+
+<img src="docs/images/stravaframe-aurora.jpg" width="800" alt="Aurora ridge dashboard in a wooden frame on a desk by a window at sunset, with the season distance in a sunrise sky over a mountain trail, the latest run and its route">
+
 *Choose a layout with Change layout on the settings page.*
 
 </details>
@@ -157,7 +171,7 @@ makes way for the dashboard, and the page stays open for the rest of the 10 minu
 | Setting | What it does |
 |---------|--------------|
 | Title | The header of every layout. Leave blank to show your latest activity's name (basic Latin characters only) |
-| Layout | **Classic** (default): red header, goal bar and latest activity. **Editorial**: your goal total in large digits beside a red panel for the latest activity. **Filled number**: a giant goal total that fills with colour as you near your goal. On all of them, the black line on the progress bar (or number) is where you need to be today to finish on target. Past your goal, the bar or number stands for the distance done and the line marks the goal; on Classic and Editorial the extra changes colour |
+| Layout | **Classic** (default): red header, goal bar and latest activity. **Editorial**: your goal total in large digits beside a red panel for the latest activity. **Filled number**: a giant goal total that fills with colour as you near your goal. **Neon track**: a running track that lights up as you near your goal. **Aurora ridge**: a trail to a summit that lights up as you near your goal. On all of them, the black line on the progress bar (or number) is where you need to be today to finish on target. Past your goal, the bar or number stands for the distance done and the line marks the goal; on Classic and Editorial the extra changes colour. On Neon track the line is white and the lap is the goal. On Aurora ridge a flag takes the place of the line |
 | Sport | Run, Ride, Swim, Hike or Walk. Ride counts all cycling types |
 | Goal | Your target: distance, hours, number of activities, or climbing (not for Swim) |
 | Every | How long the goal runs: year, month or week |

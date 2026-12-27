@@ -46,6 +46,31 @@ class CheckCanvas : public Canvas, public Parts {
         if (!drawn && hasData(name, data)) problems.insert(name + " is missing");
       }
     }
+    checkPickers();
+  }
+
+  // The settings page only puts its pickers on the picture when none of them touch (placeSpots in
+  // web_pages.h). 640 px is a little under the picture's width on a computer.
+  void checkPickers() {
+    const float scale = 640.0f / 800;
+    for (size_t i = 0; i < parts.size(); i++) {
+      for (size_t j = i + 1; j < parts.size(); j++) {
+        const Part &a = parts[i], &b = parts[j];
+        if (!isSlot(a) || !isSlot(b)) continue;
+        auto apart = [scale](int startA, int sizeA, int startB, int sizeB) {
+          const float middles = std::fabs(startA + sizeA / 2.0f - startB - sizeB / 2.0f) * scale;
+          return middles >= (std::max(44.0f, sizeA * scale) + std::max(44.0f, sizeB * scale)) / 2;
+        };
+        // The clickable area is 3 px wider and 6 px taller than the number.
+        if (!apart(a.x, a.width + 3, b.x, b.width + 3) && !apart(a.y, a.height + 6, b.y, b.height + 6)) {
+          problems.insert(std::string(a.name) + " and " + b.name + " have pickers that touch");
+        }
+      }
+    }
+  }
+
+  static bool isSlot(const Part &part) {
+    return !strncmp(part.name, "period", 6) || !strncmp(part.name, "latest", 6);
   }
 
   void begin(const Part &part) override {
@@ -346,7 +371,8 @@ static std::vector<Case> hardCases() {
 // What a layout has to draw when the data has it.
 static std::vector<std::string> expectedParts(const std::string &layout) {
   std::vector<std::string> parts = {"total", "status"};
-  if (layout == "classic" || layout == "editorial" || layout == "filled") {
+  if (layout == "classic" || layout == "editorial" || layout == "filled" || layout == "neon" ||
+      layout == "aurora") {
     parts.insert(parts.end(), {"title", "progress", "period1", "period2", "heading", "latest1", "latest2", "latest3",
                                "route"});
   }

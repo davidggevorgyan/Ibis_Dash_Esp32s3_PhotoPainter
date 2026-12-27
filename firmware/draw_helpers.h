@@ -65,5 +65,8 @@ struct StatRow {
 void drawStatRow(Adafruit_GFX &gfx, Parts &parts, const StatRow &row, std::initializer_list<ValueFonts> fonts,
                  const GFXfont &labelFont, const std::vector<const char *> &names, const std::vector<Stat> &stats);
 
+// Mixes two inks in an even dot pattern: true where the second one goes, for amount 0 to 1 of it.
+bool dithered(float amount, int x, int y);
+
 // A line 7 pixels thick with round ends.
 void drawThickLine(Adafruit_GFX &gfx, int x0, int y0, int x1, int y1, uint16_t color);

@@ -27,16 +27,10 @@ static const TotalFont TOTAL_FONTS[] = {
     {&fontLarge, FONT_LARGE_SHIFT, 160},
 };
 
-// Blue to red to yellow. In between, two inks are mixed in an even dot pattern (8x8 Bayer).
+// Blue to red to yellow.
 static uint16_t gradientInk(float position, int x, int y) {
-  static const uint8_t BAYER[8][8] = {
-      {0, 32, 8, 40, 2, 34, 10, 42},  {48, 16, 56, 24, 50, 18, 58, 26}, {12, 44, 4, 36, 14, 46, 6, 38},
-      {60, 28, 52, 20, 62, 30, 54, 22}, {3, 35, 11, 43, 1, 33, 9, 41},  {51, 19, 59, 27, 49, 17, 57, 25},
-      {15, 47, 7, 39, 13, 45, 5, 37}, {63, 31, 55, 23, 61, 29, 53, 21},
-  };
-  const float threshold = (BAYER[y & 7][x & 7] + 0.5f) / 64;
-  if (position < 0.55f) return position / 0.55f > threshold ? GxEPD_RED : GxEPD_BLUE;
-  return (position - 0.75f) / 0.25f > threshold ? GxEPD_YELLOW : GxEPD_RED;
+  if (position < 0.55f) return dithered(position / 0.55f, x, y) ? GxEPD_RED : GxEPD_BLUE;
+  return dithered((position - 0.75f) / 0.25f, x, y) ? GxEPD_YELLOW : GxEPD_RED;
 }
 
 static bool glyphBit(const GFXfont &font, const GFXglyph &glyph, int column, int row) {

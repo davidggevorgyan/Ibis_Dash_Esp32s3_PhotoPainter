@@ -6,7 +6,9 @@
 #define LAYOUT_LIST(X)                 \
   X("classic", "Classic", drawClassic) \
   X("editorial", "Editorial", drawEditorial) \
-  X("filled", "Filled number", drawFilled)
+  X("filled", "Filled number", drawFilled)   \
+  X("neon", "Neon track", drawNeon)          \
+  X("aurora", "Aurora ridge", drawAurora)
 
 struct LayoutInfo {
   const char *id;
