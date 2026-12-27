@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="320" viewBox="0 0 1120 320" role="img" aria-labelledby="title description">
+  <title id="title">Stravaframe</title>
+  <desc id="description">An orange frame logo and route illustration on a warm peach gradient. Your activities. Your goals. Your next adventure.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2=".4">
+      <stop stop-color="#fff4e8"/>
+      <stop offset=".65" stop-color="#ffe2cf"/>
+      <stop offset="1" stop-color="#ffd2bb"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#c83d00"/>
+      <stop offset="1" stop-color="#b83416"/>
+    </linearGradient>
+    <clipPath id="rounded"><rect width="1120" height="320" rx="24"/></clipPath>
+  </defs>
+  <g clip-path="url(#rounded)">
+    <rect width="1120" height="320" fill="url(#background)"/>
+    <g fill="none" stroke="#c83d00" stroke-width="2" opacity=".1">
+      <path d="M660 300C725 215 758 362 835 241S930 91 1150 122"/>
+      <path d="M645 275C715 188 735 325 815 215S915 65 1150 94"/>
+      <path d="M630 250C698 165 724 300 796 193S900 39 1150 66"/>
+      <path d="M615 225C680 139 703 273 777 166S885 13 1150 38"/>
+      <path d="M600 200C663 114 682 247 758 139S870-13 1150 10"/>
+    </g>
+    <g fill="none" stroke="url(#accent)" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M790 257C839 251 813 188 872 198S895 117 959 142 970 70 1055 82" stroke-width="6"/>
+      <circle cx="790" cy="257" r="11" fill="#fff4e8" stroke-width="5"/>
+      <circle cx="1055" cy="82" r="18" stroke-width="9" opacity=".2"/>
+      <circle cx="1055" cy="82" r="7" fill="#c83d00" stroke="none"/>
+    </g>
+    <g transform="translate(52 48)" fill="none" stroke="url(#accent)" stroke-width="4" stroke-linejoin="round">
+      <rect width="46" height="46" rx="11"/>
+      <path d="m8 34 11-22 7 13 5-8 8 17"/>
+    </g>
+    <g font-family="system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+      <text x="112" y="83" fill="#242722" font-size="38" font-weight="800" letter-spacing="-1.5">strava<tspan fill="#c83d00">frame</tspan></text>
+      <text x="52" y="155" fill="#c83d00" font-size="12" font-weight="700" letter-spacing="2">BUILT FOR YOUR NEXT ADVENTURE</text>
+      <text x="50" y="209" fill="#242722" font-size="44" font-weight="800" letter-spacing="-1.5">Your activities. Framed.</text>
+      <text x="52" y="253" fill="#6c4938" font-size="19">Your goals. Your progress. A little reason to get out there.</text>
+    </g>
+  </g>
+</svg>

@@ -1,3 +1,5 @@
+<img src="docs/images/stravaframe-banner.svg" width="1120" alt="Stravaframe - Your activities. Framed.">
+
 # Stravaframe
 
 A Strava dashboard for the Waveshare ESP32-S3-PhotoPainter colour e-paper frame, with
@@ -123,6 +125,14 @@ then finish the remaining steps in the app.
 
 The same page also changes the Wi-Fi network and the settings password, checks for a new
 version and accepts a firmware file.
+
+The settings page uses a Strava-inspired light design with orange gradients and responsive
+cards: two columns on larger screens, one on phones. All styling is served by the frame,
+so it also works on the setup hotspot without internet. Colours and surfaces use shared
+CSS variables in `firmware/web_pages.h` as a foundation for future themes; theme selection
+is not implemented yet. This changes the settings page, not the e-paper dashboard.
+Password and client-secret fields have a **Show / Hide** button to inspect exactly what
+you typed, including spaces. Saved secrets are never sent back to the page.
 
 ### Settings page while charging
 
