@@ -3,6 +3,10 @@
 #pragma once
 #include <Adafruit_GFX.h>
 
+static const int FONT_GIANT_SHIFT = 120;
+extern const GFXfont fontGiant;
+static const int FONT_JUMBO_SHIFT = 105;
+extern const GFXfont fontJumbo;
 static const int FONT_HUGE_SHIFT = 75;
 extern const GFXfont fontHuge;
 static const int FONT_LARGE_SHIFT = 50;

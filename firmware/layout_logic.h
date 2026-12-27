@@ -5,7 +5,8 @@
 // The first is the default.
 #define LAYOUT_LIST(X)                 \
   X("classic", "Classic", drawClassic) \
-  X("editorial", "Editorial", drawEditorial)
+  X("editorial", "Editorial", drawEditorial) \
+  X("filled", "Filled number", drawFilled)
 
 struct LayoutInfo {
   const char *id;

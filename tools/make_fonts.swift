@@ -9,6 +9,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 // GFXglyph.yOffset is int8_t, so glyphs taller than 128 px are stored shifted
 // down and drawn with the cursor raised by the same amount.
 let fonts: [(name: String, weight: String, size: Int, first: Character, last: Character, shift: Int)] = [
+  ("Giant", "ExtraBold", 338, ",", "9", 120),
+  ("Jumbo", "ExtraBold", 296, ",", "9", 105),
   ("Huge", "ExtraBold", 216, ",", "9", 75),
   ("Large", "ExtraBold", 160, ",", "9", 50),
   ("Distance", "ExtraBold", 100, " ", "9", 0),

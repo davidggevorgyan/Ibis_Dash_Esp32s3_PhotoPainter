@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8"><title>7 · Swiss poster</title><body><script src="ink.js"></script>
+<script>
+mock(() => {
+  rect(0, 0, 800, 480, W);
+  const size = pick(D.total, [214, 186], 436, {weight: 800});
+  text(D.total, 24 + size * .7, 456, size, K, {weight: 800, rotate: true});
+  const x = 216;
+  rect(x, 24, 14, 432, K); rect(x + 3, 27, 8, 426, W);
+  rect(x, 456 - 432 * D.done, 14, 432 * D.done, R);
+  if (D.tick >= 0) rect(x - 8, 456 - 432 * D.tick - 3, 30, 6, B);
+
+  label(D.title, 254, 44, K, {max: 330});
+  route(268, 82, 318, 272, 17, B, R, W);
+  if (!D.has) { disc(420, 214, 92, B); text('NO ACTIVITIES YET', 420, 222, 25, W, {align: 'center'}); }
+  text(D.percent, 252, 456, 72, R, {weight: 800});
+  const e = 252 + textWidth(D.percent, 72, {weight: 800}) + 14;
+  text(`of ${D.goalKm}`, e, 426, 27, K);
+  text(D.rest, e, 456, 27, K);
+
+  const col = 624;
+  const cell = (y, name, value, big) => {
+    rect(col, y, 152, 4, K);
+    label(name, col, y + 27, K, {size: 17, spacing: 1});
+    text(String(value), col - 1, y + 27 + big * .7 + 9, big, K, {weight: big > 50 ? 800 : 700});
+  };
+  if (D.has) {
+    cell(28, `${D.sport}  ${D.date}`, D.last, 76);
+    cell(136, D.effortLabel, D.effort, 42);
+    cell(214, 'TIME', D.lastTime, 42);
+  }
+  cell(292, D.counts, D.count, 42);
+  cell(370, 'HOURS', D.time, 42);
+  status(776, 462, K, 'right');
+});
+</script>

@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8"><title>Dashboard mockups</title>
+<style>
+  body{margin:32px;font:16px/1.5 "Helvetica Neue",Arial,sans-serif;background:#d8d5cf;color:#1c1c1c}
+  main{display:grid;grid-template-columns:repeat(auto-fill,828px);gap:32px}
+  h2{font-size:18px;margin:0 0 8px}
+  iframe{display:block;width:800px;height:480px;border:14px solid #8a5a2b;background:#fff}
+</style>
+<p>Sample data, not yours. 800×480, only the six e-paper inks, in roughly their printed colours. View at 100% zoom.</p>
+<p><label>Show <select id="case"><option value="typical">typical day<option value="goal_passed">goal passed<option value="empty">no activities
+<option value="long_text">long text<option value="low_battery">low battery</select></label></p>
+<main></main>
+<script>
+const mocks = {'1-neon': 'Neon track (gradient)', '2-aurora': 'Aurora ridge (gradient)', '3-night-map': 'Night map (gradient)',
+  '4-bento': 'Colour mosaic (gradient)', '5-big-number': 'Filled number (gradient)', '6-split': 'Diagonal split (flat)',
+  '7-route-poster': 'Swiss poster (flat)', '8-ring': 'Half dial (flat)', '9-race-bib': 'Race bib (flat)'};
+const picker = document.getElementById('case');
+const show = () => document.querySelector('main').innerHTML = Object.entries(mocks).map(([file, name]) =>
+  `<section><h2>${file[0]} · ${name}</h2><iframe src="${file}.html?case=${picker.value}" scrolling="no"></iframe></section>`).join('');
+picker.onchange = show;
+show();
+</script>

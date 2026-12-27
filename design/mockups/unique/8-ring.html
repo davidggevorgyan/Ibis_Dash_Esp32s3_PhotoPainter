@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>8 · Half dial</title><body><script src="ink.js"></script>
+<script>
+mock(() => {
+  rect(0, 0, 800, 480, B);
+  const cx = 400, cy = 452, n = 61;
+  const spoke = (t, r0, r1, w, paint) => {
+    const a = Math.PI * (1 - t), c = Math.cos(a), s = Math.sin(a);
+    line([[cx + r0 * c, cy - r0 * s], [cx + r1 * c, cy - r1 * s]], w, paint);
+  };
+  for (let i = 0; i < n; i++) {
+    const t = (i + .5) / n;
+    if (D.tick >= 0 && Math.abs(t - D.tick) < .014) continue;
+    if (t <= D.done) spoke(t, 340, 390, 11, Y); else spoke(t, 350, 380, 4, W);
+  }
+  if (D.tick >= 0) { spoke(D.tick, 328, 394, 15, B); spoke(D.tick, 328, 394, 7, W); }
+  label(D.title, 28, 44, W, {max: 210});
+  status(772, 44, W, 'right');
+  if (D.has) route(320, 132, 160, 72, 6, W, R, W);
+  else label(D.date, 400, 164, Y, {align: 'center'});
+  const size = pick(D.total, [172, 156], 500, {weight: 800});
+  text(D.total, 400, 336, size, W, {weight: 800, align: 'center'});
+  text(`${D.goalLine}  •  ${D.rest}`, 400, 386, 28, Y, {align: 'center'});
+  const stats = [[D.counts, D.count], ['HOURS', D.time]];
+  if (D.has) stats.push([`LAST ${D.sport}`, `${D.last}`], [D.effortLabel, D.effort], ['TIME', D.lastTime]);
+  stats.forEach(([name, value], i) => {
+    const x = 400 + (i - (stats.length - 1) / 2) * 118;
+    text(String(value), x, 434, 40, W, {align: 'center'});
+    label(name, x, 456, W, {align: 'center', size: 17, spacing: 1});
+  });
+});
+</script>

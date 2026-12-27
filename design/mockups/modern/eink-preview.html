@@ -1,0 +1,40 @@
+<!doctype html><meta charset="utf-8"><title>Simulated six-colour e-ink</title>
+<style>body{margin:0;background:#777}canvas{display:block}</style>
+<canvas id="sheet" width="1632" height="1472"></canvas>
+<script>
+// Reads the PNGs into a canvas, so Chrome needs --allow-file-access-from-files.
+// Approximate appearance of the Spectra 6 inks (duller than pure RGB).
+const inks = [[25,30,33],[232,232,232],[178,19,24],[239,222,68],[33,87,186],[18,95,32]];
+const names = ['1-neon','2-aurora','3-night-map','4-editorial','5-bento'];
+const out = document.getElementById('sheet').getContext('2d');
+
+names.forEach((name, i) => {
+  const img = new Image();
+  img.onload = () => {
+    const c = new OffscreenCanvas(800, 480).getContext('2d');
+    c.drawImage(img, 0, 0);
+    const data = c.getImageData(0, 0, 800, 480), p = data.data;
+    for (let y = 0; y < 480; y++) for (let x = 0; x < 800; x++) {
+      const o = (y * 800 + x) * 4;
+      let best, bestD = Infinity;
+      for (const ink of inks) {
+        const d = (p[o]-ink[0])**2 + (p[o+1]-ink[1])**2 + (p[o+2]-ink[2])**2;
+        if (d < bestD) { bestD = d; best = ink; }
+      }
+      for (let k = 0; k < 3; k++) {
+        const err = p[o+k] - best[k];
+        p[o+k] = best[k];
+        // Floyd-Steinberg error diffusion
+        if (x < 799) p[o+4+k] += err * 7 / 16;
+        if (y < 479) {
+          if (x > 0) p[o+3196+k] += err * 3 / 16;
+          p[o+3200+k] += err * 5 / 16;
+          if (x < 799) p[o+3204+k] += err / 16;
+        }
+      }
+    }
+    out.putImageData(data, i % 2 * 816 + 8, Math.floor(i / 2) * 488 + 8);
+  };
+  img.src = name + '.png';
+});
+</script>

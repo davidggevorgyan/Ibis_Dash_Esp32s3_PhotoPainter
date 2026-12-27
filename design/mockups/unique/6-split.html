@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><title>6 · Diagonal split</title><body><script src="ink.js"></script>
+<script>
+mock(() => {
+  rect(0, 0, 800, 480, Y);
+  const edge = y => 548 - 200 * y / 480;
+  poly([[0, 0], [edge(0), 0], [edge(480), 480], [0, 480]], K);
+  // The cut itself is the progress bar, climbing from the bottom.
+  const at = t => 480 * (1 - t), bar = (from, to, w, paint) =>
+    poly([[edge(from) - w, from], [edge(from) + w, from], [edge(to) + w, to], [edge(to) - w, to]], paint);
+  bar(0, 480, 13, W);
+  bar(at(D.done), 480, 13, R);
+  if (D.tick >= 0) { const y = Math.min(Math.max(at(D.tick), 5), 475); rect(edge(y) - 26, y - 3, 52, 7, D.over ? K : B); }
+
+  label(D.title, 28, 48, Y, {max: 420});
+  const size = pick(D.total, [186, 158], 396, {weight: 800});
+  text(D.total, 24, 200, size, W, {weight: 800});
+  label('KILOMETRES', 28, 252, W, {size: 24, spacing: 7});
+  text(D.percent, 26, 324, 64, Y, {weight: 800});
+  text(`of ${D.goalKm}`, 28, 354, 26, W);
+  text(D.rest, 28, 382, 26, W);
+  text(String(D.count), 28, 442, 40, W); label(D.counts, 28, 463, Y, {size: 16, spacing: 1});
+  text(D.time, 150, 442, 40, W); label('HOURS', 150, 463, Y, {size: 16, spacing: 1});
+
+  status(776, 48, K, 'right');
+  if (D.has) {
+    route(520, 78, 244, 172, 11, K, R, Y);
+    label(`LATEST ${D.sport}`, 776, 296, K, {align: 'right'});
+    text(D.date, 776, 322, 26, K, {align: 'right'});
+    const e = 776 - textWidth('km', 34);
+    text('km', 776, 410, 34, K, {align: 'right'});
+    text(D.last, e - 8, 410, 112, K, {align: 'right', weight: 800});
+    text(`${D.effort} ${D.speed ? 'km/h' : '/km'}  •  ${D.lastTime}`, 776, 450, 32, K, {align: 'right'});
+  } else {
+    text('NO ACTIVITIES', 776, 260, 44, K, {align: 'right', weight: 800});
+    text('YET', 776, 306, 44, K, {align: 'right', weight: 800});
+  }
+});
+</script>

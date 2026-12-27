@@ -1,0 +1,43 @@
+<!doctype html><meta charset="utf-8"><title>9 · Race bib</title><body><script src="ink.js"></script>
+<script>
+mock(() => {
+  rect(0, 0, 800, 480, R);
+  const tear = 338;
+  rect(0, tear, 800, 142, W);
+  [[34, 34], [766, 34]].forEach(([x, y]) => { disc(x, y, 14, W); disc(x, y, 9, K); });
+  label(D.title, 400, 43, W, {align: 'center', size: 25, spacing: 6, max: 560});
+  const size = pick(D.total, [244, 204], 580, {weight: 800});
+  text(D.total, 400, 230, size, W, {weight: 800, align: 'center'});
+  text('KM', 768, 230, 34, W, {align: 'right', weight: 800});
+  label(D.sport, 32, 230, W, {size: 34, spacing: 1, weight: 800});
+
+  // The goal is a barcode: full bars are done, short ones are still to run.
+  const widths = [4, 9, 3, 6, 12, 4, 7, 3, 10, 5];
+  for (let x = 32, i = 0; x < 766; i++) {
+    const w = Math.min(widths[i * 7 % 10], 768 - x), on = (x + w / 2 - 32) / 736 <= D.done;
+    rect(x, on ? 272 : 288, w, on ? 30 : 14, on ? W : K);
+    x += w + (i % 3 ? 4 : 6);
+  }
+  if (D.tick >= 0) rect(32 + 736 * D.tick - 3, 267, 7, 40, Y);
+  text(D.goalLine, 32, 326, 25, W);
+  text(D.rest, 768, 326, 25, W, {align: 'right'});
+
+  // Tear-off stub.
+  line([[24, tear], [776, tear]], 4, K, [10, 8]);
+  disc(0, tear, 15, K); disc(800, tear, 15, K);
+  const cell = (x, name, value, big = 44) => {
+    label(name, x, 376, R, {size: 18, spacing: 1});
+    text(String(value), x - 1, 424, big, K, {weight: big > 50 ? 800 : 700});
+  };
+  cell(32, D.counts, D.count);
+  cell(122, 'HOURS', D.time);
+  if (D.has) {
+    rect(254, 360, 3, 100, K);
+    cell(276, `${D.sport}  ${D.date}`, D.last, 60);
+    cell(434, D.effortLabel, D.effort);
+    cell(532, 'TIME', D.lastTime, pick(D.lastTime, [44, 38], 118));
+    route(672, 362, 94, 92, 6, K, R);
+  } else label(D.date, 768, 420, R, {align: 'right'});
+  status(32, 458, K);
+});
+</script>

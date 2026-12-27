@@ -28,7 +28,14 @@ Large season distance beside a red panel for the latest activity.
 
 <img src="docs/images/stravaframe-editorial.jpg" width="800" alt="Rendered Editorial dashboard in a wooden frame, with large season distance and a red latest-activity panel">
 
-*Choose a layout under Dashboard on the settings page.*
+### Filled number
+
+The season distance is its own progress bar: the digits fill from left to right as you
+get closer to your goal, from blue through red to yellow.
+
+<img src="docs/images/stravaframe-filled.jpg" width="800" alt="Filled number dashboard in a wooden frame on a desk, with a giant season distance filled from blue through red to yellow and a dashed line marking the goal">
+
+*Choose a layout under Layout on the settings page.*
 
 </details>
 
@@ -147,7 +154,7 @@ then finish the remaining steps in the app.
 
 ### Settings
 
-<img src="docs/images/stravaframe-web-ui.png" width="760" alt="Stravaframe web settings with Classic and Editorial layout previews, Dashboard, Strava, Wi-Fi, password and firmware controls">
+<img src="docs/images/stravaframe-web-ui.png" width="760" alt="Stravaframe web settings with Classic, Editorial and Filled number layout previews, Dashboard, Strava, Wi-Fi, password and firmware controls">
 
 *The web settings page, shown with sample data and no credentials.*
 
@@ -155,7 +162,7 @@ then finish the remaining steps in the app.
 |---------|--------------|
 | Name | Used in the header, for example "Sam's Strava Stats" |
 | Title | Optional; replaces the whole header |
-| Layout | **Classic** (default): red header, goal bar and latest activity. **Editorial**: large season distance beside a red panel for the latest activity. On both, the black line on the progress bar is where you need to be today to finish on target. Past your goal, the bar stands for the distance done, the line marks the goal and the extra changes colour |
+| Layout | **Classic** (default): red header, goal bar and latest activity. **Editorial**: large season distance beside a red panel for the latest activity. **Filled number**: a giant season distance that fills with colour as you near your goal. On all of them, the black line on the progress bar (or number) is where you need to be today to finish on target. Past your goal, the bar or number stands for the distance done and the line marks the goal; on Classic and Editorial the extra changes colour |
 | Sport | Run, Ride, Swim, Hike or Walk. Ride counts all cycling types |
 | Goal (km) | Your target for the tracking period |
 | Tracking period | Year, month or week |

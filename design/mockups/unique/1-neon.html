@@ -1,0 +1,51 @@
+<!doctype html><meta charset="utf-8"><title>1 · Neon track</title><body><script src="ink.js"></script>
+<script>
+mock(() => {
+  // The track: distance along it clockwise from the top centre.
+  const R0 = 208, X0 = 238, X1 = 562, CY = 240, straight = X1 - X0, arc = Math.PI * R0, length = 2 * (straight + arc);
+  const along = (x, y) => {
+    let s;
+    if (x > X1) s = straight / 2 + (Math.atan2(y - CY, x - X1) + Math.PI / 2) * R0;
+    else if (x < X0) s = 1.5 * straight + arc + (Math.atan2(CY - y, X0 - x) + Math.PI / 2) * R0;
+    else if (y > CY) s = straight / 2 + arc + (X1 - x);
+    else s = x - 400;
+    return ((s + length) % length) / length;
+  };
+  const off = (x, y) => Math.hypot(x - Math.min(Math.max(x, X0), X1), y - CY) - R0;
+  const at = (t, r) => {
+    let s = (t % 1) * length;
+    if (s < straight / 2) return [400 + s, CY - r];
+    s -= straight / 2;
+    if (s < arc) return [X1 + r * Math.sin(s / R0), CY - r * Math.cos(s / R0)];
+    s -= arc;
+    if (s < straight) return [X1 - s, CY + r];
+    s -= straight;
+    if (s < arc) return [X0 - r * Math.sin(s / R0), CY + r * Math.cos(s / R0)];
+    return [X0 + s - arc, CY - r];
+  };
+  const heat = gradient([[0, Y], [.45, R], [.62, R], [1, B]], (x, y) => along(x, y) / Math.max(D.done, .01));
+  rect(0, 0, 800, 480, (x, y) => {
+    const d = off(x, y), lit = along(x, y) <= D.done;
+    const lane = Math.abs(d) <= 22 && (d + 22) % 15.4 < 12;
+    if (lane) return lit ? heat(x, y) : fine(x, y) < .3 ? B : K;
+    return K;
+  });
+  if (D.tick >= 0) line([at(D.tick, R0 - 30), at(D.tick, R0 + 28)], 6, W);
+  if (D.done > 0 && !D.over) { disc(...at(D.done, R0), 19, K); disc(...at(D.done, R0), 14, W); }
+
+  label(D.title, 400, 98, Y, {align: 'center', max: 300});
+  const size = pick(D.total, [176, 150], D.route.length ? 390 : 520, {weight: 800});
+  text(D.total, D.route.length ? 278 : 400, 246, size, W, {weight: 800, align: 'center'});
+  route(500, 126, 180, 122, 7, gradient([[0, Y], [1, R]], x => (x - 500) / 180), W);
+  text(`${D.goalLine}  •  ${D.rest}`, 400, 298, 27, W, {align: 'center'});
+  const stats = [[D.counts, D.count], ['HOURS', D.time]];
+  if (D.has) stats.push([`LAST ${D.sport}`, D.last], [D.effortLabel, D.effort], ['TIME', D.lastTime]);
+  else stats.push([`LAST ${D.sport}`, 'NONE YET']);
+  stats.forEach(([name, value], i) => {
+    const x = 400 + (i - (stats.length - 1) / 2) * (D.has ? 104 : 130);
+    label(name, x, 332, Y, {align: 'center', size: 17, spacing: 1});
+    text(String(value), x, 366, 35, W, {align: 'center'});
+  });
+  status(400, 394, W, 'center');
+});
+</script>

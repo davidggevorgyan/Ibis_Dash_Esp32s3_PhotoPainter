@@ -21,8 +21,8 @@ conflicts, run `tools/preview.sh` again instead of merging it by hand.
 - `firmware/draw_helpers.h`: text, shortening with "..." and thick lines.
 - `firmware/dashboard_logic.h`: number and date formats, the progress bar share and
   target line, and `fitRoute()` to place a route in a box.
-- `firmware/dashboard_fonts.h`: Barlow Condensed. `fontHuge` and `fontLarge` have only
-  digits, commas and full stops; `fontDistance` also has spaces and dashes.
+- `firmware/dashboard_fonts.h`: Barlow Condensed. `fontGiant`, `fontJumbo`, `fontHuge`
+  and `fontLarge` have only digits, commas and full stops; `fontDistance` also has spaces and dashes.
 
 ### Rules
 

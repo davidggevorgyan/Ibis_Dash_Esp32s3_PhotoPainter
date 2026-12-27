@@ -1,0 +1,60 @@
+<!doctype html><meta charset="utf-8"><title>3 · Night map</title><body><script src="ink.js"></script>
+<script>
+mock(() => {
+  rect(0, 0, 800, 480, K);
+  // Quiet street grid and a river, both a sparse blue.
+  const quiet = (x, y) => fine(x, y) < .42 ? B : K;
+  [[-20, 90, 820, 10], [-20, 210, 820, 120], [-20, 330, 820, 250], [90, -10, 200, 490], [300, -10, 400, 490],
+    [500, -10, 590, 490], [690, -10, 770, 490]].forEach(([a, b, c, d]) => line([[a, b], [c, d]], 3, quiet));
+  draw(c => { c.lineWidth = 46; c.beginPath(); c.moveTo(-30, 250); c.bezierCurveTo(180, 130, 260, 400, 470, 270);
+    c.bezierCurveTo(620, 170, 680, 330, 840, 230); c.stroke(); }, gradient([[0, B], [1, K]], () => .45));
+  const box = [236, 34, 330, 214], path = fitRoute(...box);
+  if (path.length) {
+    line(path, 24, K);
+    line(path, 13, gradient([[0, Y], [.55, R], [1, R]], (x, y) => (x - 236) / 330 * .7 + (y - 34) / 214 * .4));
+    // The callout hangs off the easternmost point of the route.
+    const pin = path.reduce((a, b) => b[0] > a[0] ? b : a);
+    line([pin, [606, 92]], 4, W);
+    disc(...pin, 13, K); disc(...pin, 9, W);
+  }
+  round(598, 28, 178, 214, 14, W);
+  if (D.has) {
+    label(`LATEST ${D.sport}`, 616, 60, R, {size: 18, spacing: 1});
+    text(D.date, 616, 86, 23, K);
+    text(D.last, 614, 146, 68, K, {weight: 800});
+    label('KM', 616, 170, K, {size: 17});
+    text(D.effort, 616, 206, 30, K); label(D.speed ? 'KM/H' : '/KM', 616, 228, K, {size: 16, spacing: 1});
+    text(D.lastTime, 760, 206, 30, K, {align: 'right'}); label('TIME', 760, 228, K, {size: 16, spacing: 1, align: 'right'});
+  } else {
+    text('NO', 616, 86, 36, K);
+    text('ACTIVITIES', 616, 124, 36, K);
+    text('YET', 616, 162, 36, K);
+  }
+  const chip = (y, value, name) => {
+    const w = textWidth(String(value), 34) + textWidth(name, 17, {spacing: 1}) + 38;
+    round(28, y, w, 46, 23, K);
+    draw(c => { c.lineWidth = 3; c.beginPath(); c.roundRect(28, y, w, 46, 23); c.stroke(); }, Y);
+    const end = text(String(value), 43, y + 35, 34, W);
+    label(name, end + 8, y + 33, Y, {size: 17, spacing: 1});
+  };
+  rect(24, 26, Math.min(textWidth(D.title, 19, {spacing: 2}), 200) + 8, 24, K);
+  label(D.title, 28, 45, W, {max: 200});
+  chip(66, D.count, D.counts);
+  chip(122, D.time, 'HOURS');
+
+  const size = pick(D.total, [208, 172], 470, {weight: 800});
+  text(D.total, 24, 414, size, K, {weight: 800, outline: 22}); textBoxes.pop();
+  const end = text(D.total, 24, 414, size, W, {weight: 800});
+  rect(end + 14, 300, 776 - end, 120, K);
+  text('km', end + 14, 414, 48, W);
+  text(D.goalLine, 776, 380, 27, W, {align: 'right'});
+  text(D.rest, 776, 412, 27, Y, {align: 'right'});
+  // The goal is the map's scale bar.
+  rect(0, 432, 800, 48, K);
+  for (let i = 0; i < 8; i++) rect(28 + i * 71, 442, 71, 14, i % 2 ? quiet : B);
+  rect(28, 442, 568 * D.done, 14, gradient([[0, Y], [1, R]], x => (x - 28) / 568));
+  for (let i = 0; i <= 8; i++) rect(27 + i * 71, 438, 3, 22, W);
+  if (D.tick >= 0) poly([[28 + 568 * D.tick, 444], [18 + 568 * D.tick, 428], [38 + 568 * D.tick, 428]], W);
+  status(776, 458, W, 'right');
+});
+</script>

@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>5 · Filled number</title><body><script src="ink.js"></script>
+<script>
+mock(() => {
+  rect(0, 0, 800, 480, W);
+  const o = {weight: 800};
+  const size = pick(D.total, [338, 296], 744, o), width = textWidth(D.total, size, o);
+  const x0 = 400 - width / 2, base = 320, top = base - size * .7;
+  const colour = gradient([[0, B], [.55, R], [.75, R], [1, Y]], (x, y) => (x - x0) / width * .85 + (base - y) / size * .2);
+  text(D.total, 400, base, size, K, {...o, align: 'center', outline: 7}); textBoxes.pop();
+  const edge = x0 + width * D.done;
+  text(D.total, 400, base, size, (x, y) => x <= edge ? colour(x, y) : W, {...o, align: 'center'});
+  if (D.tick >= 0) {
+    const x = x0 + width * D.tick;
+    line([[x, top - 18], [x, base + 14]], 4, K, [10, 7]);
+    poly([[x, top - 8], [x - 9, top - 22], [x + 9, top - 22]], K);
+  }
+  label(D.title, 28, 44, K, {max: 430});
+  status(772, 44, K, 'right');
+  text(`${D.percent} of ${D.goalKm}`, 28, 402, 32, K);
+  text(D.rest, 28, 432, 27, R);
+  text(`${D.count} ${D.counts.toLowerCase()}  •  ${D.time} hours`, 28, 461, 24, K, {weight: 600});
+  rect(372, 374, 3, 86, K);
+  if (D.has) {
+    label(`LATEST ${D.sport}  ${D.date}`, 394, 390, R, {size: 18, spacing: 1});
+    const e = text(D.last, 392, 440, 58, K, o);
+    text('km', e + 6, 440, 25, K);
+    text(`${D.effort} ${D.speed ? 'km/h' : '/km'}  •  ${D.lastTime}`, 394, 464, 22, K, {weight: 600});
+    route(642, 374, 124, 84, 6, B, R);
+  } else label(D.date, 394, 424, R);
+});
+</script>

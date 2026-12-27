@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><title>4 · Colour mosaic</title><body><script src="ink.js"></script>
+<script>
+mock(() => {
+  rect(0, 0, 800, 480, W);
+  rect(0, 0, 500, 216, K);
+  label(D.title, 28, 44, W, {max: 440});
+  const size = pick(D.total, [190, 164], 400, {weight: 800});
+  const end = text(D.total, 24, 190, size, W, {weight: 800});
+  text('km', end + 10, 190, 42, Y);
+
+  // This tile fills like a tank.
+  const top = 216 + 264 * (1 - D.done);
+  rect(0, 216, 250, 264, W);
+  rect(0, top, 250, 480 - top, gradient([[0, B], [.35, B], [1, G]], (x, y) => (y - 216) / 264));
+  const on = y => (px, py) => py >= top ? W : K;
+  text(D.percent, 26, 342, 76, on(), {weight: 800, max: 215});
+  text(`of ${D.goalKm}`, 28, 378, 28, on());
+  text(D.rest, 28, 448, 28, on());
+  if (D.tick >= 0) { const y = 216 + 264 * (1 - D.tick); rect(0, Math.max(y, 218) - 2, 34, 6, D.over ? Y : R); }
+
+  rect(250, 216, 250, 264, gradient([[0, Y], [.6, R], [1, R]], (x, y) => ((x - 250) + (y - 216)) / 514));
+  route(278, 250, 194, 196, 9, W, K, W);
+  if (!D.has) { rect(250, 216, 250, 264, Y); text('READY', 375, 340, 60, K, {align: 'center', weight: 800}); text('for the first one', 375, 376, 26, K, {align: 'center'}); }
+
+  rect(500, 0, 300, 132, Y);
+  text(String(D.count), 524, 108, 118, K, {weight: 800});
+  label(D.counts, 776, 108, K, {align: 'right', size: 22});
+  rect(500, 132, 300, 84, W);
+  text(D.time, 524, 194, 58, K, {weight: 800});
+  label('HOURS', 776, 194, K, {align: 'right', size: 22});
+  rect(500, 216, 300, 264, R);
+  if (D.has) {
+    label(`LATEST ${D.sport}`, 524, 252, W);
+    label(D.date, 776, 252, W, {align: 'right', spacing: 0});
+    const e = text(D.last, 522, 344, 106, W, {weight: 800});
+    text('km', e + 8, 344, 32, W);
+    text(D.effort, 524, 398, 40, W); label(D.effortLabel, 524, 422, W, {size: 17, spacing: 1});
+    text(D.lastTime, 776, 398, 40, W, {align: 'right'}); label('TIME', 776, 422, W, {size: 17, align: 'right', spacing: 1});
+  } else label(D.date, 524, 252, W);
+  status(776, 458, W, 'right');
+});
+</script>
