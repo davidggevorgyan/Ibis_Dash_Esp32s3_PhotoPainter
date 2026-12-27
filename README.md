@@ -10,10 +10,20 @@ goal, and runs from the battery between refreshes.
 ## Hardware and accounts
 
 - Waveshare ESP32-S3-PhotoPainter (7.3" colour e-paper) with a LiPo battery and USB-C cable
-- A Strava account with an API application
+- A Strava account with a Strava subscription (Strava requires it to create an API app)
 - A Mac with Apple Silicon for installing over USB (no Arduino IDE or Rosetta needed)
+- A 2.4 GHz Wi-Fi network
+
+## Setting up a new frame
+
+1. [Install the firmware](#first-install) over USB.
+2. [Create your Strava API app](#create-your-strava-api-app).
+3. Set up the frame [from a phone](#from-a-phone) or [with the setup app](#with-the-setup-app).
 
 ## First install
+
+A new frame comes with Waveshare's own firmware. You don't need to prepare or erase it:
+these steps replace it.
 
 1. Plug the frame into your Mac with a USB-C data cable and turn it on.
 2. In Terminal, get the code. If macOS offers to install the command line developer tools,
@@ -36,10 +46,89 @@ goal, and runs from the battery between refreshes.
 
        tools/flash.sh --full
 
-6. Set up [from a phone](#from-a-phone) or [with the setup app](#with-the-setup-app).
+6. Wait for the screen to say **Stravaframe setup** (the e-paper keeps the old picture until
+   it redraws), then continue below.
 
 If the script can't find the frame or can't connect, unplug it, hold **BOOT** while you
 plug it back in, release, and run `tools/flash.sh --full` again.
+
+To go back to Waveshare's firmware, write the image from the `03_Firmware` folder of
+[waveshareteam/ESP32-S3-PhotoPainter](https://github.com/waveshareteam/ESP32-S3-PhotoPainter)
+at address `0x0`. This erases your Stravaframe settings.
+
+## Create your Strava API app
+
+The frame reads your activities through your own Strava API app. Each owner needs their
+own: a new app only lets its owner connect.
+
+1. Go to [strava.com/settings/api](https://www.strava.com/settings/api) and create an
+   application. Strava may also ask you to accept its API agreement or add an app icon
+   (any image will do).
+
+   <img src="docs/images/strava-app-form.png" width="420" alt="Strava application form with Authorization Callback Domain set to stravaframe.local">
+
+   | Field | What to enter |
+   |-------|---------------|
+   | Application Name | Any name, for example `Frame` |
+   | Category | Any category |
+   | Club | Leave empty |
+   | Website | Any web address |
+   | Application Description | Any text, for example `Frame board` |
+   | Authorization Callback Domain | **`stravaframe.local`**, exactly, without `http://` |
+
+2. From the application page, copy the **Client ID** and the **Client Secret** (tap **Show**).
+
+   <img src="docs/images/strava-client-id.png" width="600" alt="Strava application page showing Client ID and Client Secret">
+
+You don't need the access token or refresh token on that page, and they don't work here:
+they can't read your activities. The frame gets its own when you tap **Connect Strava**.
+Keep the Client Secret private.
+
+## Set up the frame
+
+### From a phone
+
+The frame's hotspot has no internet, so save your Wi-Fi first and connect Strava after.
+Plug in USB if you can: on battery the page closes after 10 minutes (KEY opens it again).
+
+1. Press KEY and join the `stravaframe-XXXX` hotspot shown on the screen (scan the QR code).
+   Open `http://192.168.4.1`, enter the 6-digit code from the screen and choose a password
+   (at least 8 characters). Under **Wi-Fi**, enter your home network and tap **Change Wi-Fi**.
+2. Put the phone back on your home Wi-Fi.
+3. Press KEY. Open `http://stravaframe.local` or the address on the screen, and log in with
+   your password.
+4. Under **Dashboard**, fill in the [settings](#settings) and tap **Save**.
+5. Under **Strava**, enter the Client ID and Client secret. Tap **Connect Strava**, then
+   **Approve on Strava**, and approve. Leave the activity permission ticked.
+6. Strava returns you to the frame's page, which says **Strava connected** (log in again if
+   it asks). If that page does not open, copy its whole address, go back to the frame's page,
+   paste it into **Pasted address** and tap **Finish connecting**.
+
+### With the setup app
+
+On a computer, connect over USB and run `python3 app/stravaframe.py` (needs `pyserial`).
+Enter your Wi-Fi and Strava details, click **Let Stravaframe In!**, approve in the browser,
+then finish the remaining steps in the app.
+
+### Settings
+
+| Setting | What it does |
+|---------|--------------|
+| Name | Used in the header, for example "Sam's Strava Stats" |
+| Title | Optional; replaces the whole header |
+| Sport | Run, Ride, Swim, Hike or Walk. Ride counts all cycling types |
+| Goal (km) | Your target for the tracking period |
+| Tracking period | Year, month or week |
+| Refresh every (hours) | 1 to 168, default 12. Longer saves battery |
+
+The same page also changes the Wi-Fi network and the settings password, checks for a new
+version and accepts a firmware file.
+
+### Settings page while charging
+
+While the frame is plugged in (computer or charger) it stays awake, so you can open
+`http://stravaframe.local` at any time without pressing KEY. It may not answer for a minute
+while the screen redraws. On battery the frame sleeps: press KEY to open the page.
 
 ## Building and updating
 
@@ -66,42 +155,6 @@ upload firmware built from this project.
 
 The frame updates from the repository set in `firmware/ota_update.h` (`OTA_REPO`). If you
 fork this project, change it to your fork.
-
-## Strava API access
-
-1. Go to [strava.com/settings/api](https://www.strava.com/settings/api).
-2. Create an application and set **Authorization Callback Domain** to `stravaframe.local`.
-   (The setup app's `localhost` address works with this too.)
-3. Keep its Client ID and Client Secret for the steps below.
-
-### From a phone
-
-The frame's hotspot has no internet, so save your Wi-Fi first and connect Strava after.
-Plug in USB if you can: on battery the page closes after 10 minutes (KEY opens it again).
-
-1. Press KEY and join the `stravaframe-XXXX` hotspot shown on the screen (scan the QR code).
-   Open `http://192.168.4.1`, enter the code from the screen and choose a password. Under
-   **Wi-Fi**, enter your home network (2.4 GHz) and tap **Change Wi-Fi**.
-2. Put the phone back on your home Wi-Fi.
-3. Press KEY. Open `http://stravaframe.local` or the address on the screen, and log in with
-   your password.
-4. Under **Strava**, enter the Client ID and Client secret. Tap **Connect Strava**, then
-   **Approve on Strava**, and approve.
-5. Strava returns you to the frame's page, which says **Strava connected** (log in again if
-   it asks). If that page does not open, copy its whole address, go back to the frame's page,
-   paste it into **Pasted address** and tap **Finish connecting**.
-
-### With the setup app
-
-On a computer, connect over USB and run `python3 app/stravaframe.py` (needs `pyserial`).
-Enter your Wi-Fi and Strava details, click **Let Stravaframe In!**, approve in the browser,
-then finish the remaining steps in the app.
-
-## Settings page while charging
-
-While the frame is plugged in (computer or charger) it stays awake, so you can open
-`http://stravaframe.local` at any time without pressing KEY. It may not answer for a minute
-while the screen redraws. On battery the frame sleeps: press KEY to open the page.
 
 ## Buttons
 
