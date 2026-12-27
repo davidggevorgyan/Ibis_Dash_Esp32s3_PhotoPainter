@@ -2,7 +2,7 @@
 #include <Arduino.h>
 
 struct Settings {
-  String ssid, wifiPassword, clientId, clientSecret, refreshToken, name, sport, title;
+  String ssid, wifiPassword, clientId, clientSecret, refreshToken, sport, title;
   float goal;    // kilometres
   String units;  // "km" or "mi", for what is shown
   int refreshHours;

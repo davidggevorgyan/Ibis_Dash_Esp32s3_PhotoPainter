@@ -148,8 +148,8 @@ p.help{margin:12px 0 0}
 <span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8m-4-3v3M7 13l3-4 3 3 4-5"/></svg></span>
 <div><h2 id="dashboard-title">Dashboard</h2><p>Give your progress a place to live.</p></div>
 </div>
-<label for="name">Name</label><input id="name" maxlength="64">
-<label for="title">Title (optional)</label><input id="title" maxlength="64">
+<label for="title">Title (optional)</label><input id="title" maxlength="64" aria-describedby="titleHelp">
+<p class="help" id="titleHelp">Leave blank to show your latest activity's name from Strava.</p>
 <div class="fields">
 <div>
 <label for="sport">Sport</label>
@@ -172,7 +172,7 @@ p.help{margin:12px 0 0}
 
 <section class="card" aria-labelledby="strava-title">
 <div class="card-head">
-<span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 6-12 6 12H3Zm11-6 4 8 3-6"/></svg></span>
+<span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 14 6-11 6 11m-4 0 4 7 4-7"/></svg></span>
 <div><h2 id="strava-title">Strava <span class="badge" id="refreshTokenSet"></span></h2><p>Bring your activities to the big picture.</p></div>
 </div>
 <form id="connect">
@@ -242,7 +242,7 @@ p.help{margin:12px 0 0}
 
 <script>
 const $ = id => document.getElementById(id);
-const FIELDS = ['name','title','sport','units','trackPeriod','refreshHours','clientID'];
+const FIELDS = ['title','sport','units','trackPeriod','refreshHours','clientID'];
 const SECRETS = ['clientSecret'];
 
 // The frame always stores the goal in km; keeping that value here makes switching units lossless.
@@ -364,6 +364,7 @@ async function load() {
     return label;
   }));
   for (const id of FIELDS) $(id).value = s[id];
+  $('title').placeholder = s.latestActivity;
   goalKm = s.goal;
   showGoal();
   for (const id of SECRETS) $(id).value = '';

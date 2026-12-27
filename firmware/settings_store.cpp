@@ -21,7 +21,6 @@ Settings settingsLoad() {
   s.clientId     = prefs.getString("clientID", "");
   s.clientSecret = prefs.getString("clientSecret", "");
   s.refreshToken = prefs.getString("refreshToken", "");
-  s.name         = prefs.getString("name", "");
   s.sport        = prefs.getString("sport", "Run");
   s.title        = prefs.getString("title", "");
   s.goal         = prefs.getFloat("goal", 1000.0);
@@ -50,7 +49,6 @@ String settingsSave(const Settings &incoming) {
   ok &= put(prefs, "clientID", incoming.clientId);
   ok &= put(prefs, "clientSecret", merged(saved.clientSecret, incoming.clientSecret));
   ok &= put(prefs, "refreshToken", merged(saved.refreshToken, incoming.refreshToken));
-  ok &= put(prefs, "name", incoming.name);
   ok &= put(prefs, "sport", incoming.sport);
   ok &= put(prefs, "title", incoming.title);
   ok &= prefs.putFloat("goal", incoming.goal) > 0;

@@ -29,16 +29,16 @@ int main() {
   assert(formatActivityDate("24 December") == "24 DECEMBER");  // saved by older firmware
   assert(formatActivityDate("").empty());
 
-  assert(dashboardTitle("My year", 0, 2026, 12, 52) == "MY YEAR");
-  assert(dashboardTitle("", 0, 2026, 12, 52) == "THE 2026 SEASON");
-  assert(dashboardTitle("", 1, 2026, 12, 52) == "DECEMBER 2026");
-  assert(dashboardTitle("", 2, 2026, 12, 52) == "WEEK 52 OF 2026");
-  assert(dashboardTitle("", 0, 0, 0, 0) == "STRAVA STATS");  // no clock yet
-
-  assert(classicTitle("My run", "Ann", 0, 2026, 12, 52) == "My run");
-  assert(classicTitle("", "Ann", 0, 2026, 12, 52) == "Ann's Strava Stats 2026");
-  assert(classicTitle("", "", 1, 2026, 2, 7) == "Strava Stats February");
-  assert(classicTitle("", "", 2, 2026, 5, 21) == "Strava Stats Week 21");
+  assert(dashboardTitle("My year", "Morning Run", 0, 2026, 12, 52) == "My year");
+  assert(dashboardTitle("", "Morning Run", 0, 2026, 12, 52) == "Morning Run");
+  // The fonts draw basic Latin only.
+  assert(dashboardTitle("", "\xF0\x9F\x8F\x83 Lake  loop \xF0\x9F\x94\xA5", 0, 2026, 12, 52) == "Lake loop");
+  assert(dashboardTitle("", "\xD5\x8E\xD5\xA1\xD5\xA6\xD6\x84 - !", 0, 2026, 12, 52) == "THE 2026 SEASON");
+  assert(dashboardTitle("\xF0\x9F\x94\xA5", "Morning Run", 0, 2026, 12, 52) == "Morning Run");
+  assert(dashboardTitle("", "", 0, 2026, 12, 52) == "THE 2026 SEASON");
+  assert(dashboardTitle("", "", 1, 2026, 12, 52) == "DECEMBER 2026");
+  assert(dashboardTitle("", "", 2, 2026, 12, 52) == "WEEK 52 OF 2026");
+  assert(dashboardTitle("", "", 0, 0, 0, 0) == "STRAVA STATS");  // no clock yet
 
   assert(targetShare(0, 2026, 12, 31, 364, 4) == 1.0f);
   assert(targetShare(0, 2028, 12, 30, 364, 6) < 1.0f);  // leap year

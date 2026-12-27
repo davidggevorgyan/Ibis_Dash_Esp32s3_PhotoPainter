@@ -34,8 +34,7 @@ class Canvas : public Adafruit_GFX {
 
 static DashboardData typical() {
   DashboardData data;
-  data.title = dashboardTitle("", 0, 2026, 12, 52);
-  data.classicHeader = classicTitle("", "Alex", 0, 2026, 12, 52);
+  data.title = dashboardTitle("", "Morning Run", 0, 2026, 12, 52);
   data.sport = "Run";
   data.distance = 2100;
   data.goal = 2400;
@@ -63,7 +62,7 @@ static std::vector<Case> cases() {
   passed.distance = 2520;
 
   DashboardData empty = typical();
-  empty.title = dashboardTitle("", 0, 0, 0, 0);
+  empty.title = dashboardTitle("", "", 0, 0, 0, 0);
   empty.distance = empty.hours = empty.lastDistance = 0;
   empty.count = empty.lastSeconds = 0;
   empty.target = -1;
@@ -73,8 +72,7 @@ static std::vector<Case> cases() {
 
   DashboardData longText = typical();
   const char *title = "Sunday long rides around the whole lake and back again";
-  longText.title = dashboardTitle(title, 0, 2026, 12, 52);
-  longText.classicHeader = title;
+  longText.title = dashboardTitle(title, "", 0, 2026, 12, 52);
   longText.sport = "Ride";
   longText.distance = 12345.6f;
   longText.goal = 10000;

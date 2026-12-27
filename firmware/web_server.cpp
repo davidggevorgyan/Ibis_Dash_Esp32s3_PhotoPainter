@@ -326,9 +326,9 @@ static void getSettings() {
   const Settings s = settingsLoad();
   JsonDocument doc;
   doc["ssid"] = s.ssid;
-  doc["name"] = s.name;
   doc["sport"] = s.sport;
   doc["title"] = s.title;
+  doc["latestActivity"] = latestActivityName();
   doc["goal"] = s.goal;
   doc["units"] = s.units;
   doc["refreshHours"] = s.refreshHours;
@@ -359,7 +359,6 @@ static void savedFromPage(bool credentialsChanged) {
 static void postSettings() {
   const Settings saved = settingsLoad();
   Settings s = saved;
-  if (server.hasArg("name")) s.name = server.arg("name");
   if (server.hasArg("title")) s.title = server.arg("title");
   if (server.hasArg("sport")) s.sport = server.arg("sport");
   if (server.hasArg("goal")) s.goal = server.arg("goal").toFloat();
@@ -378,7 +377,7 @@ static void postSettings() {
   }
 
   bool credentialsChanged = s.clientId != saved.clientId || s.clientSecret.length() > 0 || s.refreshToken.length() > 0;
-  bool changed = credentialsChanged || s.name != saved.name || s.title != saved.title || s.sport != saved.sport ||
+  bool changed = credentialsChanged || s.title != saved.title || s.sport != saved.sport ||
                  s.goal != saved.goal || s.refreshHours != saved.refreshHours || s.trackPeriod != saved.trackPeriod ||
                  s.layout != saved.layout || s.units != saved.units;
   if (changed) {

@@ -14,4 +14,5 @@ void webSetWifiResult(bool ok);
 // Provided by the sketch.
 void applySavedSettings(bool credentialsChanged);
 bool updatePowerOk();  // on USB power, or the battery is full enough to install firmware
+String latestActivityName();  // as the header would show it, or ""
 extern bool otaCheckRequested;

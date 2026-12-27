@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -209,23 +210,30 @@ inline float targetShare(int period, int year, int month, int day, int yearDay, 
   return (yearDay + 1) / (leap ? 366.0f : 365.0f);
 }
 
-// The header of the Classic layout.
-inline std::string classicTitle(const std::string &custom, const std::string &name, int period, int year, int month,
-                                int week) {
-  if (!custom.empty()) return custom;
-  std::string title = name.empty() ? "Strava Stats " : name + "'s Strava Stats ";
-  if (period == 2) return title + "Week " + std::to_string(week);
-  if (period == 1) {
-    static const char *const months[] = {"January", "February", "March",     "April",   "May",      "June",
-                                         "July",    "August",   "September", "October", "November", "December"};
-    return title + months[month < 1 ? 0 : month > 12 ? 11 : month - 1];
+// What the fonts can draw of a text, with single spaces; "" if no letter or digit is left.
+inline std::string drawableText(const std::string &text) {
+  std::string result;
+  bool readable = false, space = false;
+  for (const char c : text) {
+    if (c == ' ') {
+      space = !result.empty();
+    } else if (c > ' ' && c <= '~') {
+      if (space) result += ' ';
+      result += c;
+      space = false;
+      readable = readable || isalnum((unsigned char)c);
+    }
   }
-  return title + std::to_string(year);
+  return readable ? result : std::string();
 }
 
+// The header of every layout: the user's title, else the latest activity's name, else the period.
 // period: 0 = year, 1 = month, 2 = week. year is 0 before the clock is known.
-inline std::string dashboardTitle(const std::string &custom, int period, int year, int month, int week) {
-  if (!custom.empty()) return upperCase(custom);
+inline std::string dashboardTitle(const std::string &custom, const std::string &latest, int period, int year, int month,
+                                  int week) {
+  std::string title = drawableText(custom);
+  if (title.empty()) title = drawableText(latest);
+  if (!title.empty()) return title;
   if (year <= 0) return "STRAVA STATS";
   if (period == 2) return "WEEK " + std::to_string(week) + " OF " + std::to_string(year);
   if (period == 1 && month >= 1 && month <= 12) {

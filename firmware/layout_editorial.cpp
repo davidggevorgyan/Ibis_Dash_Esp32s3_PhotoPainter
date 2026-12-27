@@ -121,7 +121,7 @@ static void drawStatus(Adafruit_GFX &gfx, const DashboardData &data) {
 void drawEditorial(Adafruit_GFX &gfx, const DashboardData &data) {
   gfx.setTextWrap(false);
   gfx.fillScreen(GxEPD_WHITE);
-  drawText(gfx, fontLabel, LEFT, 40, fittedText(fontLabel, data.title, LEFT_WIDTH, 3), GxEPD_BLACK, 3);
+  drawText(gfx, fontLabel, LEFT, 40, fittedText(fontLabel, upperCase(data.title), LEFT_WIDTH, 3), GxEPD_BLACK, 3);
   gfx.fillRect(LEFT, 54, LEFT_WIDTH, 2, GxEPD_BLACK);
   drawTotal(gfx, data);
   drawProgress(gfx, data);

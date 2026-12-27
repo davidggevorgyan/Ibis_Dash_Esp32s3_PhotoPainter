@@ -16,7 +16,7 @@ TEMPLATE = """\
 void {draw}(Adafruit_GFX &gfx, const DashboardData &data) {{
   gfx.setTextWrap(false);
   gfx.fillScreen(GxEPD_WHITE);
-  drawText(gfx, fontLabel, 32, 40, fittedText(fontLabel, data.title, 736, 3), GxEPD_BLACK, 3);
+  drawText(gfx, fontLabel, 32, 40, fittedText(fontLabel, upperCase(data.title), 736, 3), GxEPD_BLACK, 3);
   drawText(gfx, fontHuge, 28, 260 - FONT_HUGE_SHIFT, formatTotal(data.distance), GxEPD_BLACK);
   drawText(gfx, fontUnit, 32, 320, data.unitWord(), GxEPD_BLACK, 10);
   drawText(gfx, fontText, 32, 380, goalText(data.distance, data.goal, data.unit()).done, GxEPD_BLACK);

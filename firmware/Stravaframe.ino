@@ -195,6 +195,7 @@ RTC_DATA_ATTR time_t tokenExpiresAt = 0;
 RTC_DATA_ATTR float  lastDrawnKmDone         = -1.0;  // -1 = never drawn
 RTC_DATA_ATTR int    lastDrawnActivitiesCount = -1;
 RTC_DATA_ATTR long   lastDrawnDay             = -1;  // days since 1970; the target line moves daily
+RTC_DATA_ATTR size_t lastDrawnTitle           = 0;   // hash; a renamed activity changes the header
 
 
 // =============================================================================
@@ -236,9 +237,8 @@ String WIFI_PASS = "";
 String CLIENT_ID = "";
 String CLIENT_SECRET = "";
 String REFRESH_TOKEN = "";
-String USER_NAME = "";
 String SPORT_TYPE = "Run";
-String CUSTOM_TITLE = "";        // Custom title for header (optional)
+String CUSTOM_TITLE = "";        // Header text; blank = the latest activity's name
 float YEARLY_GOAL = 1000.0;
 int REFRESH_HOURS = 12;          // Refresh interval in hours
 int TRACK_PERIOD = TRACK_YEARLY; // 0=yearly, 1=monthly, 2=weekly
@@ -290,7 +290,6 @@ void loadConfiguration() {
   CLIENT_ID = s.clientId;
   CLIENT_SECRET = s.clientSecret;
   REFRESH_TOKEN = s.refreshToken;
-  USER_NAME = s.name;
   SPORT_TYPE = s.sport;
   CUSTOM_TITLE = s.title;
   YEARLY_GOAL = s.goal;
@@ -305,7 +304,6 @@ void loadConfiguration() {
   USBSerial.println("[OK] Configuration loaded:");
   USBSerial.print("  Configured: "); USBSerial.println(isConfigured ? "YES" : "NO");
   USBSerial.print("  WiFi SSID: "); USBSerial.println(WIFI_SSID.length() > 0 ? WIFI_SSID : "(not set)");
-  USBSerial.print("  User Name: "); USBSerial.println(USER_NAME.length() > 0 ? USER_NAME : "(not set)");
   USBSerial.print("  Sport Type: "); USBSerial.println(SPORT_TYPE);
   USBSerial.print("  Goal: "); USBSerial.print(YEARLY_GOAL); USBSerial.println(" km");
   USBSerial.print("  Refresh Hours: "); USBSerial.println(REFRESH_HOURS);
@@ -1415,6 +1413,10 @@ bool dataHasChangedSinceLastDraw() {
     USBSerial.println(" km) → must draw");
     return true;
   }
+  if (lastDrawnTitle != std::hash<std::string>{}(headerTitle())) {
+    USBSerial.println("[smart-redraw] Title changed → must draw");
+    return true;
+  }
   if (lastDrawnDay != time(nullptr) / 86400) {
     USBSerial.println("[smart-redraw] New day, target line moved → must draw");
     return true;
@@ -1428,6 +1430,7 @@ void recordDrawnSnapshot() {
   lastDrawnKmDone          = kmDone;
   lastDrawnActivitiesCount = activitiesCount;
   lastDrawnDay             = time(nullptr) / 86400;
+  lastDrawnTitle           = std::hash<std::string>{}(headerTitle());
 }
 
 
@@ -1435,10 +1438,18 @@ void recordDrawnSnapshot() {
 // SECTION 16: MAIN DASHBOARD DISPLAY
 // =============================================================================
 
+// The latest activity's name as the header would show it, or "" without one.
+String latestActivityName() {
+  return lastDateStr.length() > 0 ? String(drawableText(lastTitle.c_str()).c_str()) : String();
+}
+
+std::string headerTitle() {
+  return dashboardTitle(CUSTOM_TITLE.c_str(), latestActivityName().c_str(), TRACK_PERIOD, dashYear, dashMonth, dashWeek);
+}
+
 DashboardData dashboardData() {
   DashboardData data;
-  data.title = dashboardTitle(CUSTOM_TITLE.c_str(), TRACK_PERIOD, dashYear, dashMonth, dashWeek);
-  data.classicHeader = classicTitle(CUSTOM_TITLE.c_str(), USER_NAME.c_str(), TRACK_PERIOD, dashYear, dashMonth, dashWeek);
+  data.title = headerTitle();
   data.lowBattery = lowBatteryMode;
   data.sport = SPORT_TYPE.c_str();
   data.distance = kmDone;
@@ -1866,7 +1877,6 @@ void sendCurrentConfig() {
   // Secrets are write-only: report only whether each one is set.
   doc["ssid"]          = s.ssid;
   doc["passwordSet"]   = s.wifiPassword.length() > 0;
-  doc["name"]          = s.name;
   doc["sport"]         = s.sport;
   doc["goal"]          = s.goal;
   doc["clientID"]      = s.clientId;
@@ -1907,7 +1917,6 @@ void saveConfigFromSerial(String jsonStr) {
   
   if (doc.containsKey("ssid"))          s.ssid         = doc["ssid"].as<String>();
   if (doc.containsKey("password"))      s.wifiPassword = doc["password"] | "";  // null counts as blank
-  if (doc.containsKey("name"))          s.name         = doc["name"].as<String>();
   if (doc.containsKey("sport"))         s.sport        = doc["sport"].as<String>();
   if (doc.containsKey("goal"))          s.goal         = doc["goal"].as<float>();
   if (doc.containsKey("clientID"))      s.clientId     = doc["clientID"].as<String>();
@@ -1986,7 +1995,6 @@ void wipeConfig() {
   CLIENT_ID = "";
   CLIENT_SECRET = "";
   REFRESH_TOKEN = "";
-  USER_NAME = "";
   CUSTOM_TITLE = "";
   isConfigured = false;
   

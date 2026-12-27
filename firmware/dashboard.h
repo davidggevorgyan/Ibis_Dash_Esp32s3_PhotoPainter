@@ -8,9 +8,8 @@
 
 // Everything a layout can show. Distances come with their unit, see Distances.
 struct DashboardData : Distances {
-  std::string title;
-  std::string classicHeader;  // Classic's header, with the user's name
-  std::string sport;          // Strava type: Run, Ride, Swim, Hike or Walk
+  std::string title;  // the header
+  std::string sport;  // Strava type: Run, Ride, Swim, Hike or Walk
   float target = -1;  // share of the goal due by today; -1 = clock unknown
   float hours = 0;
   int count = 0;

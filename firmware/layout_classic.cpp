@@ -105,7 +105,7 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
 
   // ===== HEADER =====
   gfx.fillRect(0, 0, W, headerH, accent);
-  const std::string fitted = fittedText(FreeSansBold24pt7b, data.classicHeader, W - 2 * margin);
+  const std::string fitted = fittedText(FreeSansBold24pt7b, data.title, W - 2 * margin);
   const char *header = fitted.c_str();
   int headerWidth = textWidth(gfx, FreeSansBold24pt7b, header);
   print(gfx, FreeSansBold24pt7b, GxEPD_WHITE, (W - headerWidth) / 2, 48, header);

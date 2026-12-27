@@ -147,7 +147,7 @@ void drawFilled(Adafruit_GFX &gfx, const DashboardData &data) {
   gfx.setTextWrap(false);
   gfx.fillScreen(GxEPD_WHITE);
   const int statusLeft = RIGHT - textWidth(fontLabel, data.status);
-  drawText(gfx, fontLabel, LEFT, 40, fittedText(fontLabel, data.title, std::min(statusLeft - 24 - LEFT, 540), 2),
+  drawText(gfx, fontLabel, LEFT, 40, fittedText(fontLabel, upperCase(data.title), std::min(statusLeft - 24 - LEFT, 540), 2),
            GxEPD_BLACK, 2);
   drawText(gfx, fontLabel, statusLeft, 40, data.status, data.statusColor);
   drawTotal(gfx, data);

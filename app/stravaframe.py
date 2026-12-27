@@ -8,7 +8,7 @@ Steps:
 1. Connect - Connect to board via USB (auto-loads existing config)
 2. WiFi - Enter WiFi credentials (tests connection)
 3. Strava - Enter API credentials, get refresh token
-4. Personalize - Name, sport, goal, refresh interval
+4. Personalize - Sport, goal, refresh interval
 5. Options (🤌) - Delete data from board
 """
 
@@ -212,7 +212,6 @@ class StravaframeSetupWizard:
         self.refresh_token_var = tk.StringVar()
         # Secrets the board already holds; it never sends their values back
         self.saved_secrets = set()
-        self.name_var = tk.StringVar()
         self.sport_var = tk.StringVar(value="Run")
         self.period_var = tk.StringVar(value="Yearly")
         self.goal_var = tk.StringVar(value="1000")
@@ -512,20 +511,11 @@ class StravaframeSetupWizard:
         tk.Label(content, text=f"Personalize Your Dashboard",
                 font=('Segoe UI', 16, 'bold'), bg=COLOR_CARD, fg=COLOR_ACCENT).pack(pady=(0, 8))
         
-        tk.Label(content, text="Personalize your dashboard, set your name, sport, and goals.",
+        tk.Label(content, text="Personalize your dashboard: set your sport and goals.",
                 font=SUBTITLE_FONT, bg=COLOR_CARD, fg=SUBTITLE_COLOR).pack(pady=(0, 20))
         
         form = tk.Frame(content, bg=COLOR_CARD)
         form.pack()
-        
-        row1 = tk.Frame(form, bg=COLOR_CARD)
-        row1.pack(fill=tk.X, pady=5)
-        tk.Label(row1, text="Your Name:", bg=COLOR_CARD, fg=COLOR_TEXT,
-                font=('Segoe UI', 11), width=18, anchor='w').pack(side=tk.LEFT)
-        tk.Entry(row1, textvariable=self.name_var, width=22, font=('Segoe UI', 11)).pack(side=tk.LEFT)
-        
-        tk.Label(form, text=f"Leave blank to display 'STRAVA STATS' as the title",
-                bg=COLOR_CARD, fg=COLOR_TEXT_DIM, font=('Segoe UI', 9)).pack(anchor='w', pady=(0, 5))
         
         row2 = tk.Frame(form, bg=COLOR_CARD)
         row2.pack(fill=tk.X, pady=5)
@@ -937,7 +927,6 @@ class StravaframeSetupWizard:
                             and self.has_secret('refreshToken', self.refresh_token_var)):
                         self.strava_complete = True
                 
-                self.name_var.set(c.get('name', ''))
                 self.sport_var.set(c.get('sport', 'Run'))
                 self.goal_var.set(str(c.get('goal', 1000)))
                 idx = c.get('trackPeriod', 0)
@@ -1092,7 +1081,6 @@ class StravaframeSetupWizard:
         if response and "WIPED" in response:
             self.ssid_var.set('')
             self.password_var.set('')
-            self.name_var.set('')
             self.client_id_var.set('')
             self.client_secret_var.set('')
             self.refresh_token_var.set('')
@@ -1121,8 +1109,6 @@ class StravaframeSetupWizard:
         config = {
             'ssid': self.ssid_var.get().strip(),
             'password': self.password_var.get(),
-            'name': self.name_var.get().strip(),
-            'title': '',
             'clientID': self.client_id_var.get().strip(),
             'clientSecret': self.client_secret_var.get().strip(),
             'refreshToken': self.refresh_token_var.get().strip(),
@@ -1182,8 +1168,6 @@ class StravaframeSetupWizard:
         config = {
             'ssid': self.ssid_var.get().strip(),
             'password': self.password_var.get(),
-            'name': self.name_var.get().strip(),
-            'title': '',
             'clientID': self.client_id_var.get().strip(),
             'clientSecret': self.client_secret_var.get().strip(),
             'refreshToken': self.refresh_token_var.get().strip(),
@@ -1255,8 +1239,6 @@ class StravaframeSetupWizard:
         config = {
             'ssid': self.ssid_var.get().strip(),
             'password': self.password_var.get(),
-            'name': self.name_var.get().strip(),
-            'title': '',
             'clientID': self.client_id_var.get().strip(),
             'clientSecret': self.client_secret_var.get().strip(),
             'refreshToken': self.refresh_token_var.get().strip(),
