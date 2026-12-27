@@ -19,9 +19,7 @@ goal, and runs from the battery between refreshes.
 2. Choose the board settings below.
 3. Upload any sketch (Blink is fine) once. This writes the bootloader and partition table.
 4. Run the build and flash commands under [Building and updating](#building-and-updating).
-5. Press KEY and follow the screen with your phone, or run the setup app
-   (`python3 app/stravaframe.py`, needs `pyserial`), connect over USB and enter your Wi-Fi
-   and Strava details.
+5. Set up [from a phone](#from-a-phone) or [with the setup app](#with-the-setup-app).
 
 | Setting | Value |
 |---------|-------|
@@ -62,9 +60,30 @@ fork this project, change it to your fork.
 ## Strava API access
 
 1. Go to [strava.com/settings/api](https://www.strava.com/settings/api).
-2. Create an application and set the callback domain to `localhost`.
-3. Copy the Client ID and Client Secret into the setup app.
-4. Click "Get Refresh Token" and authorize in the browser.
+2. Create an application and set **Authorization Callback Domain** to `localhost`.
+3. Keep its Client ID and Client Secret for the steps below.
+
+### From a phone
+
+The frame's hotspot has no internet, so save your Wi-Fi first and connect Strava after.
+Plug in USB if you can: on battery the page closes after 10 minutes (KEY opens it again).
+
+1. Press KEY and join the `stravaframe-XXXX` hotspot shown on the screen (scan the QR code).
+   Open `http://192.168.4.1`, enter the code from the screen and choose a password. Under
+   **Wi-Fi**, enter your home network (2.4 GHz) and tap **Change Wi-Fi**.
+2. Put the phone back on your home Wi-Fi.
+3. Press KEY. Open `http://stravaframe.local` or the address on the screen, and log in with
+   your password.
+4. Under **Strava**, enter the Client ID and Client secret. Tap **Connect Strava**, then
+   **Approve on Strava**, and approve.
+5. A `localhost` page fails to load. That is expected. Copy its whole address, go back to
+   the frame's page, paste it into **Pasted address** and tap **Finish connecting**.
+
+### With the setup app
+
+On a computer, connect over USB and run `python3 app/stravaframe.py` (needs `pyserial`).
+Enter your Wi-Fi and Strava details, click **Let Stravaframe In!**, approve in the browser,
+then finish the remaining steps in the app.
 
 ## Buttons
 
