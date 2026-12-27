@@ -126,13 +126,15 @@ bool authSessionValid(const String &token) {
 
 void authEndSession() { session[0] = '\0'; }
 
-void authForget() {
+bool authForget() {
   Preferences prefs;
-  if (prefs.begin("auth", false)) {
-    prefs.clear();
+  bool ok = prefs.begin("auth", false);
+  if (ok) {
+    ok = prefs.clear();
     prefs.end();
   }
   authEndSession();
   setupCode[0] = '\0';
   countTry(true);
+  return ok;
 }

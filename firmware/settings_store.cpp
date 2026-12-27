@@ -69,6 +69,17 @@ String settingsProblem(const Settings &incoming, const Settings &saved) {
   return "";
 }
 
+bool settingsChangeScreen(const Settings &incoming, const Settings &saved) {
+  // A blank secret keeps the saved one; the refresh interval is not shown.
+  return incoming.clientSecret.length() > 0 || incoming.refreshToken.length() > 0 ||
+         incoming.clientId != saved.clientId || incoming.title != saved.title || incoming.sport != saved.sport ||
+         incoming.goalType != saved.goalType || incoming.goal != saved.goal || incoming.goalTime != saved.goalTime ||
+         incoming.goalCount != saved.goalCount || incoming.goalElev != saved.goalElev ||
+         incoming.periodStats != saved.periodStats || incoming.latestStats != saved.latestStats ||
+         incoming.units != saved.units || incoming.trackPeriod != saved.trackPeriod ||
+         incoming.layout != saved.layout || incoming.dateFormat != saved.dateFormat;
+}
+
 String settingsSave(const Settings &incoming) {
   const Settings saved = settingsLoad();
   const String problem = settingsProblem(incoming, saved);
@@ -107,11 +118,15 @@ bool settingsSaveWifi(const String &ssid, const String &password) {
   return ok;
 }
 
-void settingsForgetSecrets() {
+bool settingsForgetSecrets() {
   Preferences prefs;
-  if (!prefs.begin("config", false)) return;
-  prefs.remove("password");
-  prefs.remove("clientSecret");
-  prefs.remove("refreshToken");
+  if (!prefs.begin("config", false)) return false;
+  bool ok = true;
+  for (const char *key : {"password", "clientSecret", "refreshToken"}) {
+    // remove() also returns false for a key that was never there.
+    prefs.remove(key);
+    ok &= !prefs.isKey(key);
+  }
   prefs.end();
+  return ok;
 }

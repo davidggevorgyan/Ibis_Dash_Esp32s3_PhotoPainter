@@ -4,13 +4,15 @@
 
 **Goal:** Make Stravaframe safer to change and easier to maintain without rewriting the project or changing its hardware, dashboard, or setup experience.
 
-**Architecture:** Strengthen correctness and regression protection before extracting code. Keep hardware and Arduino integration at the boundary, move independently testable behavior into focused units, and separate desktop UI from serial communication.
+**Architecture:** Strengthen correctness and regression protection before extracting code. Keep hardware and Arduino integration at the boundary, move independently testable behavior into focused units.
 
-**Tech Stack:** Arduino-ESP32 2.0.17, C++, ArduinoJson, GxEPD2, Preferences/NVS, Python/Tkinter/pyserial, Bash, and GitHub Actions.
+**Tech Stack:** Arduino-ESP32 2.0.17, C++, ArduinoJson, GxEPD2, Preferences/NVS, Python, Bash, and GitHub Actions.
+
+**Desktop app removed:** The web settings page covers setup, so `app/` and its tests were deleted and Milestone 3 is dropped. Mentions of the app below are historical. The serial commands only it used are gone too.
 
 **Source:** Repository code-quality assessment on 2026-12-27, based on the current source and tooling. The assessment is not a hardware acceptance report.
 
-**Status:** Proposed long-term roadmap. No implementation is authorized by this document alone. Detailed interfaces and behavioral changes require review when each milestone is planned.
+**Status:** In progress. Correctness batches 1 and 2 (token validation, explicit save results, shared configuration, reported firmware version, unchanged-credential saves, erase failures) are implemented. So is the Strava client and aggregation split (`firmware/strava_client.*`, `firmware/activity_logic.h`). All are checked with host tests and a firmware compile; the frame and web page were also spot-checked on a device. Detailed interfaces and behavioral changes require review when each further milestone is planned.
 
 ## Global constraints
 
@@ -18,7 +20,7 @@
 - Preserve NVS namespaces, keys, and stored-value compatibility unless a separately reviewed migration is necessary.
 - Preserve secret write-only behavior, TLS certificate verification, authentication checks, request limits, and OTA power/trial/rollback rules.
 - Preserve dashboard layout, sport filtering, tracking periods, USB identity, button behavior, and battery sleep behavior during structural refactors.
-- Keep existing serial commands working during migration; introduce protocol changes with compatibility for supported firmware/app combinations.
+- Keep the diagnostic serial commands (`PING`, `OTA_STATUS`, `OTA_CHECK`, `RESTART`, `GO_SLEEP`) working. The setup commands were removed with the desktop app.
 - Do not log credentials, tokens, pairing codes, or private activity payloads in tests or diagnostics.
 - Use existing test/build tooling first. Add dependencies only when an identified requirement justifies them.
 - Use small, independently reviewable changes. Separate intentional behavior fixes from code movement.
@@ -42,6 +44,25 @@ The initial review found a useful foundation: clear setup documentation, pinned 
 
 Line counts are a baseline, not a target or proof of quality. Recheck locations and behavior before implementation.
 
+### Review after correctness batch 1
+
+The table above records the initial assessment. Since then:
+
+- The sketch is about 2,680 lines and the app about 1,350.
+- Pull-request and push checks exist in `.github/workflows/checks.yml`.
+- Host tests cover paging, settings storage, dashboard and stat logic, layouts, and desktop save handling.
+- Dashboard drawing lives in `dashboard.*` and `layout_*.cpp`.
+- Token validation, save-success handling, configuration duplication, and the reported firmware version are fixed.
+- Re-saving unchanged credentials over serial no longer clears the token cache and saved totals.
+- A failed erase is no longer reported as `WIPED`, and a failed secret removal is no longer signalled as success.
+- Stopping at the page safety limit (10,000 activities) stays "complete", as `tests/test_strava_paging.cpp` specifies.
+
+Still open from code reading, not reproduced:
+
+- Serial commands still match substrings and poll with `root.update()`.
+
+`settingsLoad()` falling back to defaults when storage will not open is intentional: a frame with nothing saved yet can't be opened read-only.
+
 ## Delivery strategy
 
 Prefer milestone-based delivery over calendar promises. Each milestone should leave the project usable and can contain several focused changes.
@@ -50,7 +71,7 @@ Prefer milestone-based delivery over calendar promises. Each milestone should le
 |---|---|---|
 | 1. Correctness and failure semantics | First | None |
 | 2. Regression protection and continuous checks | First, alongside milestone 1 | None; add tests with each fix |
-| 3. Desktop configuration and serial separation | Next | Milestone 2's desktop test harness |
+| 3. Desktop configuration and serial separation | Dropped | Desktop app removed |
 | 4. Strava client and aggregation separation | Next | Milestones 1 and 2 |
 | 5. Dashboard rendering separation | Later | Milestone 4's explicit dashboard data boundary |
 | 6. Refresh/power orchestration and OTA lifecycle coverage | Later | Milestones 2, 4, and 5 |
@@ -60,12 +81,12 @@ Milestones 3 and 4 are independent once their prerequisites exist. Documentation
 
 ## Milestone 1: Correctness and explicit failure semantics
 
-**Primary files:** `firmware/Stravaframe.ino`, `firmware/settings_store.cpp`, `firmware/web_server.cpp`, and `app/stravaframe.py`.
+**Primary files:** `firmware/Stravaframe.ino`, `firmware/settings_store.cpp`, and `firmware/web_server.cpp`.
 
-- [ ] Add regression protection for HTTP 200 token responses containing invalid JSON, a missing token, or an empty token. Accept/cache a response only after its required fields are validated; report a specific failure without exposing secrets.
-- [ ] Define the pagination-limit behavior explicitly. Recommended: classify a safety-limit stop as incomplete, rather than committing partial totals or advancing the successful-fetch timestamp.
-- [ ] Cover failed intermediate pages and pagination-limit stops, including preservation of previous totals for the same period/sport and clearing obsolete totals when the period/sport changes.
-- [ ] Remove the desktop save-success fallback based on generic words such as `saved` or `OK`. Require an explicit command completion result and surface timeout/error outcomes.
+- [x] Add regression protection for HTTP 200 token responses containing invalid JSON, a missing token, or an empty token. Accept/cache a response only after its required fields are validated; report a specific failure without exposing secrets.
+- [x] Define the pagination-limit behavior explicitly. Decided: a safety-limit stop counts as complete.
+- [ ] Cover preservation of previous totals for the same period/sport after a failed fetch, and clearing obsolete totals when the period/sport changes. (Failed pages and the safety limit are already covered.)
+- [x] Remove the desktop save-success fallback based on generic words such as `saved` or `OK`. Require an explicit command completion result and surface timeout/error outcomes.
 - [ ] Inventory storage error paths in `settingsLoad()`, `settingsSave()`, `settingsSaveWifi()`, and secret removal. Distinguish unavailable storage from intentionally absent values, and propagate write/delete failures to callers.
 - [ ] Define recovery for partial multi-key NVS writes before changing persistence design. Do not promise atomic saves without implementing and testing that guarantee.
 
@@ -75,11 +96,11 @@ Milestones 3 and 4 are independent once their prerequisites exist. Documentation
 
 **Primary files:** `tests/run.sh`, existing C++ tests, new focused C++/Python test files under `tests/`, `.github/workflows/release.yml`, and a proposed `.github/workflows/checks.yml`.
 
-- [ ] Extend the existing C++ host-test pattern for extracted activity, pagination, and refresh-decision behavior. Use synthetic records rather than real account data.
-- [ ] Add a Python `unittest` harness that exercises configuration construction and serial response handling without a Tk window or physical USB device.
-- [ ] Exercise fragmented serial replies, unrelated diagnostic lines, explicit errors, disconnects, and timeouts using an injected fake transport/clock.
-- [ ] Add pull-request and push checks; keep the existing release workflow as the release-producing path rather than the only automated gate.
-- [ ] Include host C++ tests, Python tests, and a firmware compile in the checks. Reuse `tools/setup.sh` and `tools/build.sh` rather than introducing a second toolchain definition.
+- [x] Extend the existing C++ host-test pattern for extracted activity, pagination, and refresh-decision behavior. Use synthetic records rather than real account data.
+- [x] Add a Python `unittest` harness that exercises configuration construction and serial response handling without a Tk window or physical USB device.
+- [x] Exercise fragmented serial replies, unrelated diagnostic lines, explicit errors, disconnects, and timeouts using an injected fake transport/clock.
+- [x] Add pull-request and push checks; keep the existing release workflow as the release-producing path rather than the only automated gate.
+- [x] Include host C++ tests, Python tests, and a firmware compile in the checks. Reuse `tools/setup.sh` and `tools/build.sh` rather than introducing a second toolchain definition.
 - [ ] Establish a reproducible hardware acceptance checklist for setup, refresh, settings persistence, battery sleep, USB operation, and OTA trial/rollback. Record observed results separately from host-test results.
 - [ ] Evaluate Python linting/static checks after transport extraction. Introduce a small justified configuration, not a broad formatting rewrite.
 
@@ -89,26 +110,16 @@ Milestones 3 and 4 are independent once their prerequisites exist. Documentation
 
 ## Milestone 3: Desktop configuration and serial separation
 
-**Primary files:** `app/stravaframe.py`; proposed `app/configuration.py` and `app/serial_transport.py`; corresponding tests.
-
-- [ ] Create one configuration-construction path used by Wi-Fi save, Strava save, and finish setup. Preserve existing field names, secret-preservation behavior, and supported defaults.
-- [ ] Replace silent invalid-value defaults with field-specific validation and visible errors. Cover goal bounds, refresh selection, and tracking-period selection.
-- [ ] Move command framing, reads/writes, timeout handling, and response classification into a transport module independent of Tkinter.
-- [ ] Keep the wizard responsible for presentation and user actions. Replace nested `root.update()` polling with scheduled completion updates or a single serialized worker; Tk widgets remain owned by the main thread.
-- [ ] Define retry eligibility per command. Do not blindly resend state-changing commands after an ambiguous timeout.
-- [ ] Replace bare exception handlers with narrow exceptions and visible/logged failure paths appropriate to the operation.
-- [ ] Keep OAuth code separate from serial transport. Extract it only when the boundary improves testability; do not create one module per wizard screen.
-
-**Completion criteria:** All three save flows share configuration logic; transport tests run without GUI/hardware; each command has an unambiguous success/error/timeout result; long operations do not reenter arbitrary wizard actions.
+Dropped: the desktop app was removed in favor of the web settings page.
 
 ## Milestone 4: Strava client and aggregation separation
 
 **Primary files:** `firmware/Stravaframe.ino`; proposed `firmware/strava_client.{h,cpp}`, `firmware/activity_logic.h`, and focused tests.
 
-- [ ] Separate HTTPS/token/API concerns from activity filtering and aggregation. Reuse TLS setup rather than maintaining inconsistent copies across Strava paths.
-- [ ] Define explicit inputs for sport and tracking period, and explicit result data for totals/latest activity. Pure logic must not read firmware globals or perform NVS/network/display operations.
-- [ ] Preserve the current cycling-type set, distance/time filters, latest-activity selection, page retry behavior, and cache semantics except for separately reviewed fixes.
-- [ ] Keep fetched results temporary until completion is confirmed; publish a coherent snapshot only on success.
+- [ ] Separate HTTPS/token/API concerns from activity filtering and aggregation. Reuse TLS setup rather than maintaining inconsistent copies across Strava paths. (Separated; the sign-in code exchange in `web_server.cpp` still sets up its own client.)
+- [ ] Define explicit inputs for sport and tracking period, and explicit result data for totals/latest activity. Pure logic must not read firmware globals or perform NVS/network/display operations. (Done for sport and results; tracking period dates are still calculated in the sketch.)
+- [x] Preserve the current cycling-type set, distance/time filters, latest-activity selection, page retry behavior, and cache semantics except for separately reviewed fixes.
+- [x] Keep fetched results temporary until completion is confirmed; publish a coherent snapshot only on success.
 - [ ] Characterize year/month/week boundaries and time-zone assumptions before moving timestamp calculations.
 - [ ] Add focused cases for empty activity sets, mixed sports/cycling variants, invalid records, failed pages, period changes, and latest-activity selection.
 - [ ] Make polyline decoding reject truncated or malformed encodings with bounded work before relying on it as a reusable helper.
@@ -117,7 +128,9 @@ Milestones 3 and 4 are independent once their prerequisites exist. Documentation
 
 ## Milestone 5: Dashboard rendering separation
 
-**Primary files:** `firmware/Stravaframe.ino`, `firmware/display.h`, `firmware/qr_screen.cpp`, and proposed `firmware/dashboard.{h,cpp}`.
+**Primary files:** `firmware/Stravaframe.ino`, `firmware/display.h`, `firmware/qr_screen.cpp`, `firmware/dashboard.{h,cpp}`, and `firmware/layout_*.cpp`.
+
+The extraction has largely landed. Review the items below against the current code before planning more work.
 
 - [ ] Define a dashboard snapshot containing the values currently needed to draw totals, progress, latest activity/route, and status.
 - [ ] Move dashboard drawing behind an explicit snapshot-based interface. Keep hardware initialization and refresh timing separate from presentation calculations.
@@ -134,7 +147,7 @@ Milestones 3 and 4 are independent once their prerequisites exist. Documentation
 
 - [ ] Inventory the interaction between USB presence, settings-page lifetime, hotspot mode, scheduled/manual refresh, and OTA trial state.
 - [ ] Replace overlapping state flags only where an explicit state/event model simplifies those interactions. Avoid a generic state-machine framework or a wholesale loop rewrite.
-- [ ] Extract pure decisions for refresh eligibility, sleep eligibility, and pending work consumption; keep PMU, Wi-Fi, and clock reads at the hardware boundary.
+- [x] Extract pure decisions for refresh eligibility, sleep eligibility, and pending work consumption; keep PMU, Wi-Fi, and clock reads at the hardware boundary. (Wake plan, refresh interval, sleep length and USB unplug detection are in `power_logic.h`; pending web requests are still handled in the sketch.)
 - [ ] Cover battery/USB transitions, settings timeout, failed refresh, pending Wi-Fi changes, and no-sleep-during-trial behavior.
 - [ ] Add OTA boundary coverage for interrupted downloads/uploads, checksum mismatch, low power, attempt limits, and failed trial/rollback behavior. Use host tests for decisions and controlled device checks for flash/boot behavior.
 - [ ] Measure heap use, largest free block, and operation duration before/after structural changes on the same frame/scenarios. Reject material regressions or explicitly review the tradeoff.
@@ -145,7 +158,7 @@ Milestones 3 and 4 are independent once their prerequisites exist. Documentation
 
 **Primary files:** `README.md`, `docs/QUICKSTART.md`, historical files under `docs/superpowers/`, `firmware/Stravaframe.ino`, and `tools/`.
 
-- [ ] Use `FIRMWARE_VERSION` in all firmware-reported version fields; keep the desktop app's version distinct from firmware version.
+- [x] Use `FIRMWARE_VERSION` in all firmware-reported version fields; keep the desktop app's version distinct from firmware version.
 - [ ] Remove or correct obsolete top-of-file instructions and historical change narratives that contradict current build/setup behavior.
 - [ ] Label older Ibis plans/specs as historical where they use obsolete repository names, assets, commands, or addresses. Preserve provenance, but do not present them as current executable instructions.
 - [ ] Document module responsibilities, test commands, serial completion semantics, persistence guarantees, and the hardware acceptance checklist as the corresponding milestones land.
@@ -153,6 +166,14 @@ Milestones 3 and 4 are independent once their prerequisites exist. Documentation
 - [ ] Review the roadmap after each delivered milestone. Close items only with evidence, and split newly discovered behavioral work into focused reviewed plans.
 
 **Completion criteria:** A new contributor can locate the correct build/test workflow and understand the main boundaries without reading the entire sketch; current instructions do not contradict shipped behavior.
+
+## Later: split the main sketch
+
+Not scheduled. `firmware/Stravaframe.ino` is still about 2,200 lines with much global state.
+
+- [ ] Move refresh, sleep and power orchestration out of the sketch (builds on Milestone 6).
+- [ ] Move other self-contained areas (configuration loading, buttons, serial diagnostics) one at a time, without behavior changes.
+- [ ] Verify each step on the frame: battery sleep, USB plug and unplug, buttons and refresh.
 
 ## Review gates and tracking
 
@@ -169,10 +190,10 @@ Before marking it complete:
 
 | Original concern | Addressed by |
 |---|---|
-| Monolithic firmware and desktop app | Milestones 3, 4, 5, and 6 |
+| Monolithic firmware | Milestones 4, 5, and 6 |
 | Limited regression protection | Milestone 2 and tests accompanying every change |
-| Inconsistent failure handling | Milestones 1, 3, and 6 |
-| Duplication and fragile serial communication | Milestone 3 |
+| Inconsistent failure handling | Milestones 1 and 6 |
+| Duplication and fragile serial communication | Desktop app removed |
 | Version/documentation drift | Milestone 7 |
 
 **Not goals:** Arbitrary line-count or coverage-percentage targets, a new UI, a new cloud service, a framework migration, or unrelated feature development.

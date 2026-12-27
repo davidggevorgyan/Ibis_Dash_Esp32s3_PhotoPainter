@@ -477,11 +477,12 @@ static void getSettings() {
   reply(200, doc);
 }
 
-static void savedFromPage(bool credentialsChanged) {
+static void savedFromPage(bool credentialsChanged, bool screenChanged) {
   applySavedSettings(credentialsChanged);
   const Settings now = settingsLoad();
   if (now.refreshToken != staleToken || now.clientId == staleClientId) staleToken = "";
-  refreshPending = staleToken.length() == 0;
+  // An earlier change may still be waiting for its redraw.
+  refreshPending = (refreshPending || screenChanged) && staleToken.length() == 0;
   refreshAskedAt = millis();
 }
 
@@ -499,22 +500,25 @@ static void postSettings() {
   }
 
   bool credentialsChanged = s.clientId != saved.clientId || s.clientSecret.length() > 0 || s.refreshToken.length() > 0;
-  bool changed = credentialsChanged || s.title != saved.title || s.sport != saved.sport ||
-                 s.goal != saved.goal || s.refreshHours != saved.refreshHours || s.trackPeriod != saved.trackPeriod ||
-                 s.layout != saved.layout || s.units != saved.units ||
-                 s.dateFormat != saved.dateFormat || s.goalType != saved.goalType || s.goalTime != saved.goalTime ||
-                 s.goalCount != saved.goalCount || s.goalElev != saved.goalElev ||
-                 s.periodStats != saved.periodStats || s.latestStats != saved.latestStats;
-  if (changed) {
+  const bool screenChanged = settingsChangeScreen(s, saved);
+  bool redraws = false;
+  if (screenChanged || s.refreshHours != saved.refreshHours) {
     const String problem = settingsSave(s);
     if (problem.length() > 0) return fail(400, problem);
     if (s.clientId != saved.clientId && staleToken.length() == 0) {
       staleToken = saved.refreshToken;
       staleClientId = saved.clientId;
     }
-    savedFromPage(credentialsChanged);
+    savedFromPage(credentialsChanged, screenChanged);
+    // The same conditions loop() checks before it redraws.
+    const Settings now = settingsLoad();
+    redraws = refreshPending && !hotspotRunning() && now.ssid.length() > 0 && now.clientId.length() > 0 &&
+              now.clientSecret.length() > 0 && now.refreshToken.length() > 0;
   }
-  replyOk();
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["redraws"] = redraws;
+  reply(200, doc);
 }
 
 static void postWifi() {
@@ -602,7 +606,7 @@ static void postStravaCode() {
   s.refreshToken = token;
   const String problem = settingsSave(s);
   if (problem.length() > 0) return fail(400, problem);
-  savedFromPage(true);
+  savedFromPage(true, true);
   replyOk();
 }
 

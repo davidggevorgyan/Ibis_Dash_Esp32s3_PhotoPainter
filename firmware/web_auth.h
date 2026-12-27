@@ -10,4 +10,4 @@ String authStartSession();                          // 32 hex chars, one session
 bool authSessionValid(const String &token);
 void authEndSession();
 int authLockedFor();                                // seconds, 0 if a try is allowed
-void authForget();
+bool authForget();

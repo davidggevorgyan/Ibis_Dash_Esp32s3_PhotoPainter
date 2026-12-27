@@ -84,9 +84,12 @@
 USBCDC USBSerial;
 
 #include "ota_update.h"
+#include "firmware_version.h"
 #include "settings_logic.h"
+#include "power_logic.h"
 #include "totals_json.h"
 #include "settings_store.h"
+#include "strava_client.h"
 #include "strava_paging.h"
 #include "dashboard.h"
 #include "display.h"
@@ -136,7 +139,6 @@ static const unsigned long HOTSPOT_LINGER_MS = 15 * 1000UL;
 #define PAIRING_MODE_DURATION_MS (30 * 60 * 1000UL)  // 30 minutes
 
 // Default sleep durations (can be overridden by user settings)
-#define SLEEP_DURATION_UNCONFIGURED_US (7 * 24 * 60 * 60 * 1000000ULL)  // 1 week
 #define DISPLAY_REFRESH_UNCONFIGURED_MS (5 * 60 * 1000UL)              // 5 minutes
 
 #define uS_TO_S_FACTOR 1000000ULL
@@ -152,19 +154,6 @@ static const unsigned long HOTSPOT_LINGER_MS = 15 * 1000UL;
 #define SPORT_SWIM  "Swim"
 #define SPORT_HIKE  "Hike"
 #define SPORT_WALK  "Walk"
-
-// ── Cycling activity types that all count when SPORT_TYPE == "Ride" ──────────
-// Strava uses these exact type strings in their API responses.
-static const char* CYCLING_TYPES[] = {
-  "Ride",
-  "VirtualRide",
-  "EBikeRide",
-  "GravelRide",
-  "MountainBikeRide",
-  "Handcycle",
-  "Velomobile"
-};
-static const int CYCLING_TYPES_COUNT = 7;
 
 
 // =============================================================================
@@ -230,7 +219,7 @@ static const uint8_t hidReportDescriptor[] = {
 USBHID usbHid;
 bool usbCompositeStarted = false;
 
-// ===== USER CONFIGURATION (loaded from NVS, set via the page or setup app) =====
+// ===== USER CONFIGURATION (loaded from NVS, set via the page or serial) =====
 // These start BLANK - user must configure via app
 String WIFI_SSID = "";
 String WIFI_PASS = "";
@@ -268,6 +257,7 @@ bool sleepRequested = false;
 
 // The page opened with KEY or for setup: keeps the frame and its server up, also on battery.
 bool settingsPageOpen = false;
+bool qrOnScreen = false;
 unsigned long settingsOpenedAt = 0;
 unsigned long hotspotSavedAt = 0;  // when the hotspot page saved a network; 0 = not
 
@@ -310,23 +300,6 @@ void loadConfiguration() {
 
 bool hasStravaCredentials() {
   return (CLIENT_ID.length() > 0 && CLIENT_SECRET.length() > 0 && REFRESH_TOKEN.length() > 0);
-}
-
-// ── Change #4 helper: returns true if a given Strava type counts as "cycling" ─
-bool isCyclingType(const String& actType) {
-  for (int i = 0; i < CYCLING_TYPES_COUNT; i++) {
-    if (actType == CYCLING_TYPES[i]) return true;
-  }
-  return false;
-}
-
-// Returns true if actType matches the currently configured SPORT_TYPE filter.
-// When SPORT_TYPE == "Ride", all cycling variants are accepted.
-bool activityMatchesSport(const String& actType) {
-  if (SPORT_TYPE == SPORT_RIDE) {
-    return isCyclingType(actType);
-  }
-  return (actType == SPORT_TYPE);
 }
 
 
@@ -806,34 +779,6 @@ void connectWiFi() {
   }
 }
 
-bool testWiFiConnection() {
-  if (WIFI_SSID.length() == 0) return false;
-  
-  USBSerial.println("Testing WiFi connection...");
-  
-  wifiOff();  // a live connection would make the test pass without trying
-  WiFi.mode(WIFI_STA);
-  WiFi.setTxPower(WIFI_POWER_11dBm);
-  WiFi.begin(WIFI_SSID.c_str(), WIFI_PASS.c_str());
-  
-  int attempts = 0;
-  while (WiFi.status() != WL_CONNECTED && attempts < 20) {
-    delay(500);
-    USBSerial.print(".");
-    attempts++;
-    feedWatchdog();
-  }
-  
-  bool success = (WiFi.status() == WL_CONNECTED);
-  
-  if (success) USBSerial.println(" WiFi OK!");
-  else         USBSerial.println(" WiFi FAILED!");
-  
-  disconnectWiFi();
-  
-  return success;
-}
-
 static unsigned long wifiTriedAt = 0;  // last background attempt; 0 = try now
 
 void wifiOff() {
@@ -934,15 +879,6 @@ struct PsramAllocator : ArduinoJson::Allocator {
 };
 static PsramAllocator psramAllocator;
 
-// Verifies the server certificate. The client must outlive the HTTPClient.
-bool beginStrava(HTTPClient &http, WiFiClientSecure &client, const String &url) {
-  client.setCACertBundle(otaCaBundle());
-  client.setHandshakeTimeout(20);
-  http.setConnectTimeout(10000);
-  http.setTimeout(15000);
-  return http.begin(client, url);
-}
-
 bool refreshAccessToken() {
   if (!hasStravaCredentials()) {
     USBSerial.println("No Strava credentials - skipping token refresh");
@@ -960,38 +896,18 @@ bool refreshAccessToken() {
   USBSerial.println("Refreshing Strava access token...");
   feedWatchdog();
   
-  WiFiClientSecure client;
-  HTTPClient http;
-  int code = -1;
-  if (beginStrava(http, client, "https://www.strava.com/oauth/token")) {
-    http.addHeader("Content-Type", "application/x-www-form-urlencoded");
-    const String body = String("grant_type=refresh_token&client_id=") + urlEncode(CLIENT_ID.c_str()).c_str() +
-                        "&client_secret=" + urlEncode(CLIENT_SECRET.c_str()).c_str() +
-                        "&refresh_token=" + urlEncode(REFRESH_TOKEN.c_str()).c_str();
-    code = http.POST(body);
-    feedWatchdog();
-  }
-  
-  if (code == 200) {
-    JsonDocument doc;
-    deserializeJson(doc, http.getString());
-    accessToken = doc["access_token"].as<String>();
-    int expiresIn = doc["expires_in"] | 21600;
-    
-    strncpy(cachedAccessToken, accessToken.c_str(), sizeof(cachedAccessToken) - 1);
-    cachedAccessToken[sizeof(cachedAccessToken) - 1] = '\0';
-    time(&now);
-    tokenExpiresAt = now + expiresIn;
-    
-    USBSerial.println("[OK] Token refreshed and cached");
-    http.end();
-    return true;
-  } else {
-    USBSerial.print("[FAIL] Token refresh: ");
-    USBSerial.println(code);
-    http.end();
+  long expiresIn = 0;
+  if (!stravaRefreshToken(CLIENT_ID, CLIENT_SECRET, REFRESH_TOKEN, sizeof(cachedAccessToken), accessToken,
+                          expiresIn)) {
     return false;
   }
+
+  strlcpy(cachedAccessToken, accessToken.c_str(), sizeof(cachedAccessToken));
+  time(&now);
+  tokenExpiresAt = now + expiresIn;
+
+  USBSerial.println("[OK] Token refreshed and cached");
+  return true;
 }
 
 void getTrackingPeriodTimestamps(long &afterTS, long &beforeTS) {
@@ -1131,51 +1047,77 @@ void loadTotals() {
   lastPolyline = doc["route"] | "";
 }
 
-// Reads one page of activities into doc. Returns 200, the HTTP error, or -1.
-int readActivityPage(const String &url, JsonDocument &doc) {
-  WiFiClientSecure client;
-  HTTPClient http;
-  
-  if (!beginStrava(http, client, url)) return -1;
-  http.useHTTP10(true);  // no chunked replies, so the body can be parsed as it arrives
-  http.addHeader("Authorization", "Bearer " + accessToken);
-  
-  int code = http.GET();
-  feedWatchdog();
-  
-  if (code != 200) {
-    USBSerial.print("API error: ");
-    USBSerial.println(code);
-    http.end();
-    return code;
-  }
-  
-  JsonDocument filter;
-  filter[0]["type"] = true;
-  filter[0]["name"] = true;
-  filter[0]["start_date_local"] = true;
-  filter[0]["distance"] = true;
-  filter[0]["moving_time"] = true;
-  for (const char *field : {"average_speed", "max_speed", "total_elevation_gain", "average_heartrate", "average_watts",
-                            "weighted_average_watts", "max_watts", "device_watts", "kilojoules", "average_cadence"}) {
-    filter[0][field] = true;
-  }
-  filter[0]["map"]["summary_polyline"] = true;
+// Reads every page of the period into summary. False unless all of them arrived.
+bool readPeriodActivities(long afterTS, long beforeTS, PeriodSummary &summary, int &totalActivities) {
+  int page = 0;
+  JsonDocument doc(&psramAllocator);
 
-  DeserializationError error = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
-  feedWatchdog();
-  http.end();
-  if (error) {
-    USBSerial.print("JSON parse error: ");
-    USBSerial.println(error.c_str());
-    return -1;
-  }
+  auto readPage = [&](int number) {
+    feedWatchdog();
+    page = number;
+    return stravaReadActivities(accessToken, afterTS, beforeTS, ACTIVITIES_PER_PAGE, page, doc);
+  };
+
+  auto usePage = [&]() -> int {
+    JsonArray arr = doc.as<JsonArray>();
+
+    if (arr.size() == 0) {
+      USBSerial.println("No more activities");
+      return 0;
+    }
+
+    USBSerial.print("Page ");
+    USBSerial.print(page);
+    USBSerial.print(": ");
+    USBSerial.print(arr.size());
+    USBSerial.println(" activities");
+
+    for (JsonObject act : arr) {
+      totalActivities++;
+      const Activity activity = activityFrom(act);
+
+      if (totalActivities <= 3) {
+        USBSerial.print("  Activity type: '");
+        USBSerial.print(activity.type.c_str());
+        USBSerial.print("' vs filter: '");
+        USBSerial.print(SPORT_TYPE);
+        USBSerial.println("'");
+      }
+
+      summary.add(activity, SPORT_TYPE.c_str());
+    }
+
+    if (page == MAX_ACTIVITY_PAGES) USBSerial.println("Reached the page safety limit");
+    else delay(200);
+    return arr.size();
+  };
+
+  return readAllPages(PAGE_ATTEMPTS, MAX_ACTIVITY_PAGES, readPage, usePage, [](int attempt) {
+    USBSerial.println("Retrying the page...");
+    delay(attempt * 2000);
+    feedWatchdog();
+  });
+}
+
+// Makes the fetched period the one on show, and saves it.
+void keepPeriodSummary(PeriodSummary &summary, const char *key) {
+  summary.finish();
+  totals = summary.totals;
+  strcpy(totalsKey, key);
+  lastDateStr = summary.date.c_str();
+  lastTitle = summary.name.c_str();
+  lastLine = summary.hasLatest ? String(summary.latest.distance, 1) + " km  " +
+                                     String(summary.latest.seconds / 3600.0f, 1) + "h  " + lastDateStr
+                               : String();
+  lastPolyline = summary.polyline.c_str();
+  latest = summary.latest;
   
-  if (!doc.is<JsonArray>()) {
-    USBSerial.println("Response is not an array");
-    return -1;
+  struct tm timeinfo;
+  if (getLocalTime(&timeinfo)) {
+    lastUpdateDate = isoDate(timeinfo);
+    lastStravaFetchEpoch = mktime(&timeinfo);
   }
-  return 200;
+  saveTotals();
 }
 
 // Returns false, leaving the previous numbers in place, unless every page was read.
@@ -1209,10 +1151,7 @@ bool fetchStravaData() {
     latest = Latest();
   }
   
-  Totals newTotals;
-  bool anyWork = false;
-  String title, line, polyline, dateStr;
-  Latest newLatest;
+  PeriodSummary summary;
   
   USBSerial.print("Tracking period: ");
   switch(TRACK_PERIOD) {
@@ -1225,128 +1164,13 @@ bool fetchStravaData() {
   if (SPORT_TYPE == SPORT_RIDE) USBSerial.print(" (+ all cycling variants)");
   USBSerial.println();
   
-  bool gotLast = false;
-  int page = 0;
   int totalActivities = 0;
-  JsonDocument doc(&psramAllocator);
-  
-  auto readPage = [&](int number) {
-    feedWatchdog();
-    page = number;
-    String req = "https://www.strava.com/api/v3/athlete/activities?";
-    req += "after=" + String(afterTS) + "&before=" + String(beforeTS);
-    req += "&per_page=" + String(ACTIVITIES_PER_PAGE) + "&page=" + String(page);
-    return readActivityPage(req, doc);
-  };
-  
-  auto usePage = [&]() -> int {
-    JsonArray arr = doc.as<JsonArray>();
-    
-    if (arr.size() == 0) {
-      USBSerial.println("No more activities");
-      return 0;
-    }
-    
-    USBSerial.print("Page ");
-    USBSerial.print(page);
-    USBSerial.print(": ");
-    USBSerial.print(arr.size());
-    USBSerial.println(" activities");
-    
-    for (JsonObject act : arr) {
-      totalActivities++;
-      
-      String actType = act["type"].as<String>();
-      
-      if (totalActivities <= 3) {
-        USBSerial.print("  Activity type: '");
-        USBSerial.print(actType);
-        USBSerial.print("' vs filter: '");
-        USBSerial.print(SPORT_TYPE);
-        USBSerial.println("'");
-      }
-      
-      // ── Change #4: use unified match helper ───────────────────────────────
-      if (activityMatchesSport(actType)) {
-        if (!gotLast) {
-          title = act["name"].as<String>();
-          if (title.length() == 0) title = "Untitled " + SPORT_TYPE;
-          
-          String dt = act["start_date_local"].as<String>();
-          dateStr = dt.substring(0, 10);
-          
-          float dkm = act["distance"].as<float>() / 1000.0;
-          int movingSecs = act["moving_time"].as<int>();
-          float hrs = movingSecs / 3600.0;
-
-          if (dkm > 0 && dkm < 1000 && hrs > 0 && hrs < 100) {
-            newLatest = Latest();
-            newLatest.distance = dkm;
-            newLatest.seconds = movingSecs;
-            newLatest.speed = act["average_speed"].as<float>() * 3.6f;  // m/s to km/h
-            const float maxSpeed = act["max_speed"].as<float>() * 3.6f;
-            if (maxSpeed > 0) newLatest.maxSpeed = maxSpeed;
-            newLatest.elevation = act["total_elevation_gain"] | UNKNOWN;
-            newLatest.heartRate = act["average_heartrate"] | UNKNOWN;
-            newLatest.power = act["average_watts"] | UNKNOWN;
-            newLatest.weightedPower = act["weighted_average_watts"] | UNKNOWN;
-            newLatest.maxPower = act["max_watts"] | UNKNOWN;
-            newLatest.cadence = act["average_cadence"] | UNKNOWN;
-            newLatest.powerMeter = act["device_watts"] | false;
-            line = String(dkm, 1) + " km  " + String(hrs, 1) + "h  " + dateStr;
-            gotLast = true;
-            
-            if (!act["map"]["summary_polyline"].isNull()) {
-              polyline = act["map"]["summary_polyline"].as<String>();
-            }
-          }
-        }
-        
-        float distance = act["distance"].as<float>() / 1000.0;
-        float time     = act["moving_time"].as<float>() / 3600.0;
-        
-        if (distance > 0 && distance < 1000 && time > 0 && time < 100) {
-          newTotals.distance += distance;
-          newTotals.hours += time;
-          newTotals.elevation += act["total_elevation_gain"] | 0.0f;
-          newTotals.work += act["kilojoules"] | 0.0f;
-          anyWork |= !act["kilojoules"].isNull();
-          newTotals.count++;
-        }
-      }
-    }
-    
-    if (page == MAX_ACTIVITY_PAGES) USBSerial.println("Reached the page safety limit");
-    else delay(200);
-    return arr.size();
-  };
-  
-  bool complete = readAllPages(PAGE_ATTEMPTS, MAX_ACTIVITY_PAGES, readPage, usePage, [](int attempt) {
-    USBSerial.println("Retrying the page...");
-    delay(attempt * 2000);
-    feedWatchdog();
-  });
-  
-  if (!complete) {
+  if (!readPeriodActivities(afterTS, beforeTS, summary, totalActivities)) {
     USBSerial.println("Strava fetch failed - keeping the previous numbers");
     return false;
   }
   
-  if (newTotals.count > 0 && !anyWork) newTotals.work = UNKNOWN;
-  totals = newTotals;
-  strcpy(totalsKey, key);
-  lastTitle = title;
-  lastLine = line;
-  lastPolyline = polyline;
-  latest = newLatest;
-  lastDateStr = dateStr;
-  
-  struct tm timeinfo;
-  if (getLocalTime(&timeinfo)) {
-    lastUpdateDate = isoDate(timeinfo);
-    lastStravaFetchEpoch = mktime(&timeinfo);
-  }
-  saveTotals();
+  keepPeriodSummary(summary, key);
   
   USBSerial.println("=== Strava Fetch Complete ===");
   USBSerial.print("Total activities fetched: "); USBSerial.println(totalActivities);
@@ -1371,10 +1195,7 @@ bool shouldFetchStrava() {
   if (!getLocalTime(&timeinfo)) return true;
   
   time_t currentEpoch = mktime(&timeinfo);
-  time_t timeSinceLastFetch = currentEpoch - lastStravaFetchEpoch;
-  unsigned long fetchIntervalSeconds = (unsigned long)REFRESH_HOURS * 3600;
-  
-  return (timeSinceLastFetch >= (time_t)fetchIntervalSeconds);
+  return intervalElapsed(lastStravaFetchEpoch, currentEpoch, REFRESH_HOURS);
 }
 
 size_t numbersHash() {
@@ -1569,6 +1390,7 @@ void drawDashboard() {
   
   // ── Record snapshot so we can detect future changes ─────────────────────
   recordDrawnSnapshot();
+  qrOnScreen = false;
   
   USBSerial.println("Dashboard update complete!");
 }
@@ -1719,25 +1541,10 @@ void updateStravaAndDisplay(bool forceFetch) {
   updateStravaAndDisplay(forceFetch, false);
 }
 
-void updateDisplayOnly() {
-  USBSerial.println("\n=== DISPLAY REFRESH (cached data) ===");
-  feedWatchdog();
-  printBatteryStatus();
-  
-  SPI.end();
-  delay(100);
-  SPI.begin(EPD_SCK, EPD_MISO, EPD_MOSI, EPD_CS);
-  epd_deep_init();
-  display.init(115200, true, 2, false);
-  display.setRotation(2);
-  feedWatchdog();
-  
-  drawDashboard();
-}
 
 
 // =============================================================================
-// SECTION 18: SERIAL COMMAND HANDLER (for Stravaframe Setup app)
+// SECTION 18: SERIAL COMMAND HANDLER (diagnostics)
 // =============================================================================
 
 void handleSerialCommands() {
@@ -1763,10 +1570,10 @@ void processSerialCommand(String command) {
   USBSerial.print("CMD[");
   USBSerial.print(command.length());
   USBSerial.print("]: ");
-  // Settings data, even a garbled line of it, can hold secrets: never echo it.
+  // Settings data, such as from an old setup app, can hold secrets: never echo it.
   bool hasData = command.indexOf('{') >= 0 || command.indexOf('"') >= 0;
   if (hasData) {
-    USBSerial.println(command.startsWith("SET_CONFIG:") ? "SET_CONFIG" : "(data)");
+    USBSerial.println("(data)");
   } else if (command.length() > 50) {
     USBSerial.print(command.substring(0, 50));
     USBSerial.println("...");
@@ -1780,87 +1587,7 @@ void processSerialCommand(String command) {
     return;
   }
   
-  if (command == "GET_CONFIG") {
-    sendCurrentConfig();
-  }
-  else if (command.startsWith("SET_CONFIG:")) {
-    String jsonStr = command.substring(11);
-    saveConfigFromSerial(jsonStr);
-  }
-  else if (command == "WIPE_CONFIG") {
-    wipeConfig();
-  }
-  else if (command == "DELETE_DATA") {
-    wipeConfigAndShowSetup();
-  }
-  else if (command == "TEST_WIFI") {
-    loadConfiguration();
-    if (WIFI_SSID.length() == 0) {
-      USBSerial.println("NO_WIFI_CREDENTIALS");
-    } else if (testWiFiConnection()) {
-      USBSerial.println("WIFI_OK");
-    } else {
-      USBSerial.println("WIFI_FAILED");
-    }
-  }
-  else if (command == "FETCH_STRAVA") {
-    USBSerial.println("\n=== FINISH SETUP ===");
-    loadConfiguration();
-    
-    if (WIFI_SSID.length() == 0) {
-      USBSerial.println("NO_WIFI_CREDENTIALS");
-    } else if (!hasStravaCredentials()) {
-      USBSerial.println("NO_STRAVA_CREDENTIALS");
-    } else {
-      USBSerial.println("Connecting to WiFi...");
-      connectWiFi();
-      
-      if (WiFi.status() != WL_CONNECTED) {
-        USBSerial.println("WIFI_CONNECT_FAILED");
-      } else {
-        USBSerial.println("Syncing time...");
-        initTime();
-        feedWatchdog();
-        
-        USBSerial.println("Refreshing token...");
-        if (!refreshAccessToken()) {
-          USBSerial.println("TOKEN_REFRESH_FAILED");
-          disconnectWiFi();
-        } else {
-          USBSerial.println("Fetching Strava data...");
-          feedWatchdog();
-          bool fetched = fetchStravaData();
-          logWebMemory();
-          disconnectWiFi();
-          
-          if (!fetched) {
-            USBSerial.println("STRAVA_FAILED");
-            return;
-          }
-          USBSerial.println("STRAVA_OK");
-          USBSerial.print("Activities: "); USBSerial.println(totals.count);
-          USBSerial.print("Distance: "); USBSerial.print(totals.distance); USBSerial.println(" km");
-          USBSerial.print("Time: "); USBSerial.print(totals.hours); USBSerial.println(" hours");
-          
-          printBatteryStatus();
-          USBSerial.println("Drawing dashboard...");
-          drawDashboard();  // Always draws after FETCH_STRAVA command
-          USBSerial.println("DASHBOARD_DRAWN");
-          
-          if (!PMU.isVbusIn()) {
-            USBSerial.println(">>> On battery - will sleep <<<");
-            sleepRequested = true;
-          }
-        }
-      }
-    }
-  }
-  else if (command == "SHOW_SETUP_SCREEN") {
-    USBSerial.println("Drawing setup screen...");
-    openSetup();
-    USBSerial.println("SETUP_SCREEN_DRAWN");
-  }
-  else if (command == "GO_SLEEP") {
+  if (command == "GO_SLEEP") {
     USBSerial.println("Sleep requested");
     USBSerial.println("OK");
     delay(100);
@@ -1890,79 +1617,7 @@ void processSerialCommand(String command) {
   }
 }
 
-void sendCurrentConfig() {
-  USBSerial.println("Sending configuration...");
-  
-  Settings s = settingsLoad();
-  
-  DynamicJsonDocument doc(2048);
-  
-  // Secrets are write-only: report only whether each one is set.
-  doc["ssid"]          = s.ssid;
-  doc["passwordSet"]   = s.wifiPassword.length() > 0;
-  doc["sport"]         = s.sport;
-  doc["goal"]          = s.goal;
-  doc["clientID"]      = s.clientId;
-  doc["clientSecretSet"] = s.clientSecret.length() > 0;
-  doc["refreshTokenSet"] = s.refreshToken.length() > 0;
-  doc["refreshHours"]  = s.refreshHours;
-  doc["trackPeriod"]   = s.trackPeriod;
-  doc["title"]         = s.title;
-  doc["configured"]    = s.ssid.length() > 0;
-  doc["hasStrava"]     = s.clientId.length() > 0;
-  doc["firmwareVersion"] = "5.1";
-  doc["usbIdentity"]   = "Stravaframe";
-  
-  String output;
-  serializeJson(doc, output);
-  USBSerial.println(output);
-  USBSerial.println("OK");
-}
-
-void saveConfigFromSerial(String jsonStr) {
-  USBSerial.println("Parsing configuration...");
-  USBSerial.print("JSON length: ");
-  USBSerial.println(jsonStr.length());
-  
-  DynamicJsonDocument doc(2048);
-  DeserializationError error = deserializeJson(doc, jsonStr);
-  
-  if (error) {
-    USBSerial.print("JSON error: ");
-    USBSerial.println(error.c_str());
-    USBSerial.println("ERROR");
-    return;
-  }
-  
-  USBSerial.println("JSON parsed OK, saving to NVS...");
-  
-  Settings s = settingsLoad();
-  
-  if (doc.containsKey("ssid"))          s.ssid         = doc["ssid"].as<String>();
-  if (doc.containsKey("password"))      s.wifiPassword = doc["password"] | "";  // null counts as blank
-  if (doc.containsKey("sport"))         s.sport        = doc["sport"].as<String>();
-  if (doc.containsKey("goal"))          s.goal         = doc["goal"].as<float>();
-  if (doc.containsKey("clientID"))      s.clientId     = doc["clientID"].as<String>();
-  if (doc.containsKey("clientSecret"))  s.clientSecret = doc["clientSecret"] | "";
-  if (doc.containsKey("refreshToken"))  s.refreshToken = doc["refreshToken"] | "";
-  if (doc.containsKey("refreshHours"))  s.refreshHours = doc["refreshHours"].as<int>();
-  if (doc.containsKey("trackPeriod"))   s.trackPeriod  = doc["trackPeriod"].as<int>();
-  if (doc.containsKey("title"))         s.title        = doc["title"].as<String>();
-  
-  String problem = settingsSave(s);
-  if (problem.length() > 0) {
-    USBSerial.println("ERROR: " + problem);
-    return;
-  }
-  
-  applySavedSettings(doc.containsKey("clientID") || doc.containsKey("clientSecret") ||
-                     doc.containsKey("refreshToken"));
-  
-  USBSerial.println("Configuration saved!");
-  USBSerial.println("SUCCESS");
-}
-
-// Shared by SET_CONFIG and the settings page.
+// Called by the settings page after a save.
 void applySavedSettings(bool credentialsChanged) {
   loadConfiguration();
   
@@ -2003,53 +1658,8 @@ void showSettingsScreen() {
   
   // The dashboard is no longer on screen, so the next update must draw it.
   lastDrawnActivitiesCount = -1;
+  qrOnScreen = true;
 }
-
-void wipeConfig() {
-  USBSerial.println("Wiping all configuration...");
-  
-  preferences.begin("config", false);
-  preferences.clear();
-  preferences.end();
-  authForget();
-  
-  WIFI_SSID = "";
-  WIFI_PASS = "";
-  CLIENT_ID = "";
-  CLIENT_SECRET = "";
-  REFRESH_TOKEN = "";
-  CUSTOM_TITLE = "";
-  isConfigured = false;
-  
-  clearTotals();
-  lastStravaFetchEpoch = 0;
-  lastNtpSyncEpoch = 0;
-  
-  lastTitle = "";
-  lastLine = "";
-  lastPolyline = "";
-  lastUpdateDate = "";
-  latest = Latest();
-  lastDateStr = "";
-  
-  cachedAccessToken[0] = '\0';
-  tokenExpiresAt = 0;
-  
-  // Reset smart-redraw snapshot
-  lastDrawnKmDone          = -1.0;
-  lastDrawnActivitiesCount = -1;
-  
-  USBSerial.println("Configuration wiped!");
-  USBSerial.println("WIPED");
-}
-
-void wipeConfigAndShowSetup() {
-  wipeConfig();
-  USBSerial.println("Drawing setup screen...");
-  openSetup();
-  USBSerial.println("SETUP_SCREEN_DRAWN");
-}
-
 
 // =============================================================================
 // SECTION 19: SLEEP & WAKE
@@ -2121,12 +1731,10 @@ void go_to_deep_sleep() {
   REFRESH_HOURS = s.refreshHours;
   bool hasConfig = s.ssid.length() > 0;
   
-  uint64_t sleepDuration;
+  uint64_t sleepDuration = sleepMicros(hasConfig, REFRESH_HOURS);
   if (!hasConfig) {
-    sleepDuration = SLEEP_DURATION_UNCONFIGURED_US;
     USBSerial.println("Not configured - sleeping 1 week");
   } else {
-    sleepDuration = (uint64_t)REFRESH_HOURS * 60ULL * 60ULL * 1000000ULL;
     USBSerial.print("Sleeping for ");
     USBSerial.print(REFRESH_HOURS);
     USBSerial.println(" hours");
@@ -2221,9 +1829,13 @@ bool keyPressIsShort() {
   if (held < KEY_FORGET_MS) return true;
 
   USBSerial.println("KEY held: forgetting passwords and Strava secrets");
-  authForget();
-  settingsForgetSecrets();
-  blinkLED(10);
+  const bool passwordForgotten = authForget();
+  // The blink says it worked, so it is left out if something is still saved.
+  if (settingsForgetSecrets() && passwordForgotten) {
+    blinkLED(10);
+  } else {
+    USBSerial.println("ERROR: Could not forget all the secrets");
+  }
   ESP.restart();
   return false;
 }
@@ -2280,16 +1892,18 @@ void leaveHotspot() {
   settingsOpenedAt = millis();
 }
 
-// After 10 minutes: put the dashboard back, and sleep if on battery.
+// After 10 minutes: replace the QR code if it is still up, and sleep if on battery.
 void closeSettings() {
   settingsPageOpen = false;
   if (!onUsbPower()) wifiOff();
   loadConfiguration();
-  if (WIFI_SSID.length() > 0 && hasStravaCredentials()) {
-    updateStravaAndDisplay(true, true);
-  } else {
-    drawSetupScreen();
-    setupScreenDrawn = true;
+  if (qrOnScreen) {
+    if (WIFI_SSID.length() > 0 && hasStravaCredentials()) {
+      updateStravaAndDisplay(true, true);
+    } else {
+      drawSetupScreen();
+      setupScreenDrawn = true;
+    }
   }
   if (!onUsbPower()) {
     setupScreenDrawn = false;
@@ -2447,35 +2061,17 @@ void setup() {
   } else {
     USBSerial.println("\n>>> FULLY CONFIGURED <<<");
     
-    bool shouldUpdate = false;
-    bool forceRedraw  = false;  // button press always forces redraw
+    const Wake wake = isUsbWake ? Wake::Usb : isTimerWake ? Wake::Timer : isButtonWake ? Wake::Boot
+                      : isPowerOn ? Wake::PowerOn : Wake::Other;
+    const UpdatePlan plan = planWakeUpdate(wake, bootCount, wasManualWake);
     
-    if (isUsbWake) {
-      USBSerial.println("USB wake - staying idle, NOT fetching data");
-      shouldUpdate = false;
-      
-    } else if (isButtonWake) {
-      USBSerial.println("Button wake - fetching fresh data (forced redraw)");
-      shouldUpdate = true;
-      forceRedraw  = true;  // BOOT button always redraws
-      
-    } else if (isTimerWake) {
-      USBSerial.println("Timer wake - fetching scheduled update");
-      shouldUpdate = true;
-      forceRedraw  = false;  // skip draw if nothing new
-      
-    } else if (isPowerOn || bootCount == 1) {
-      USBSerial.println("First boot or power-on - fetching initial data");
-      shouldUpdate = true;
-      forceRedraw  = true;   // always draw on first boot
-      
-    } else {
-      USBSerial.println("Unknown wake - fetching data to be safe");
-      shouldUpdate = true;
-      forceRedraw  = false;
-    }
+    if (isUsbWake)         USBSerial.println("USB wake - staying idle, NOT fetching data");
+    else if (isButtonWake) USBSerial.println("Button wake - fetching fresh data (forced redraw)");
+    else if (isTimerWake)  USBSerial.println("Timer wake - fetching scheduled update");
+    else if (isPowerOn || bootCount == 1) USBSerial.println("First boot or power-on - fetching initial data");
+    else                   USBSerial.println("Unknown wake - fetching data to be safe");
     
-    if (shouldUpdate) {
+    if (plan.update) {
       if (wasManualWake) {
         USBSerial.println("Manual wake - stabilizing...");
         for (int i = 3; i > 0; i--) {
@@ -2486,8 +2082,7 @@ void setup() {
         blinkLED(3);
       }
       
-      bool forceFetch = (bootCount == 1) || wasManualWake || isTimerWake;
-      updateStravaAndDisplay(forceFetch, forceRedraw);
+      updateStravaAndDisplay(plan.forceFetch, plan.redraw);
       blinkLED(2);
     } else {
       USBSerial.println("Skipping update - dashboard already current");
@@ -2514,7 +2109,7 @@ void setup() {
 void loop() {
   static unsigned long lastBatteryCheck = 0;
   static unsigned long lastUsbCheck = 0;
-  static int usbDisconnectCount = 0;
+  static UsbMonitor usb;
   
   feedWatchdog();
   
@@ -2530,20 +2125,19 @@ void loop() {
     bool serialWorks      = (bool)USBSerial;
     bool usbActuallyConnected = pmuSaysConnected || serialWorks;
     
-    if (!usbActuallyConnected && settingsPageOpen) {
-      usbDisconnectCount = 0;  // the page has its own 10 minutes
-    } else if (!usbActuallyConnected) {
-      usbDisconnectCount++;
-      
+    const int missed = usb.misses;
+    const bool unplugged = usb.check(usbActuallyConnected, settingsPageOpen);
+
+    if (usb.misses > 0) {
       USBSerial.print("⚠️  USB disconnect check ");
-      USBSerial.print(usbDisconnectCount);
+      USBSerial.print(usb.misses);
       USBSerial.print("/10 (PMU: ");
       USBSerial.print(pmuSaysConnected ? "ON" : "OFF");
       USBSerial.print(", USBSerial: ");
       USBSerial.print(serialWorks ? "WORKS" : "DEAD");
       USBSerial.println(")");
       
-      if (usbDisconnectCount >= 10) {
+      if (unplugged) {
         USBSerial.println("\n╔════════════════════════════════════════════╗");
         USBSerial.println("║  USB CONFIRMED DISCONNECTED (10 checks)   ║");
         USBSerial.println("║  Going to sleep...                        ║");
@@ -2553,18 +2147,15 @@ void loop() {
         return;
       }
       
-    } else {
-      if (usbDisconnectCount > 0) {
-        USBSerial.print("[Stravaframe] USB reconnected (was at ");
-        USBSerial.print(usbDisconnectCount);
-        USBSerial.println("/10) - staying awake");
-        usbDisconnectCount = 0;
-      }
+    } else if (usbActuallyConnected && missed > 0) {
+      USBSerial.print("[Stravaframe] USB reconnected (was at ");
+      USBSerial.print(missed);
+      USBSerial.println("/10) - staying awake");
     }
   }
   
   handleSerialCommands();
-  if (usbDisconnectCount == 0) serveSettingsPage();
+  if (usb.misses == 0) serveSettingsPage();
   String newSsid, newPassword;
   if (webTakeWifiRequest(newSsid, newPassword)) changeWifi(newSsid, newPassword);
   if (hotspotSavedAt != 0 && hotspotRunning() && millis() - hotspotSavedAt >= HOTSPOT_LINGER_MS) {
@@ -2576,13 +2167,11 @@ void loop() {
     logWebMemory();
   }
   // A redraw would fetch from Strava, which would end the hotspot.
-  if (usbDisconnectCount == 0 && webTakeRefreshRequest() && !hotspotRunning() && WIFI_SSID.length() > 0 &&
+  if (usb.misses == 0 && webTakeRefreshRequest() && !hotspotRunning() && WIFI_SSID.length() > 0 &&
       hasStravaCredentials()) {
-    // On battery the QR code stays up; closeSettings() redraws anyway.
-    if (!settingsPageOpen || onUsbPower()) {
-      settingsPageOpen = false;
-      updateStravaAndDisplay(true, true);
-    }
+    // On battery the page stays open, so disconnectWiFi() keeps serving it until it times out.
+    if (onUsbPower()) settingsPageOpen = false;
+    updateStravaAndDisplay(true, true);
   }
   
   // On USB the hotspot stays; its 10 minutes start when the cable is pulled.
@@ -2592,8 +2181,8 @@ void loop() {
   }
   
   // While plugged in there is no timer wake, so the scheduled update happens here.
-  if (usbDisconnectCount == 0 && !settingsPageOpen && !hotspotRunning() &&
-      time(nullptr) - lastUpdateEpoch >= (time_t)REFRESH_HOURS * 3600 &&
+  if (usb.misses == 0 && !settingsPageOpen && !hotspotRunning() &&
+      intervalElapsed(lastUpdateEpoch, time(nullptr), REFRESH_HOURS) &&
       WIFI_SSID.length() > 0 && hasStravaCredentials()) {
     USBSerial.println("\n>>> Scheduled update while plugged in <<<");
     updateStravaAndDisplay(true, false);

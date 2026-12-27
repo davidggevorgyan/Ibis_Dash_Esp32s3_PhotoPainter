@@ -9,10 +9,20 @@ class Preferences {
   static std::map<std::string, String> strings;
   static std::map<std::string, float> floats;
   static std::map<std::string, int> ints;
+  static bool unavailable;  // storage cannot be opened
+  static bool stuck;        // nothing can be removed
 
-  bool begin(const char *, bool) { return true; }
+  bool begin(const char *, bool) { return !unavailable; }
   void end() {}
-  void remove(const char *key) { strings.erase(key); }
+  bool isKey(const char *key) { return strings.count(key) > 0; }
+  bool remove(const char *key) { return !stuck && strings.erase(key) > 0; }
+  bool clear() {
+    if (stuck) return false;
+    strings.clear();
+    floats.clear();
+    ints.clear();
+    return true;
+  }
   String getString(const char *key, const char *fallback) { return get(strings, key, String(fallback)); }
   float getFloat(const char *key, float fallback) { return get(floats, key, fallback); }
   int getInt(const char *key, int fallback) { return get(ints, key, fallback); }

@@ -50,7 +50,7 @@ get closer to your goal, from blue through red to yellow.
 
 1. [Install the firmware](#first-install) over USB.
 2. [Create your Strava API app](#create-your-strava-api-app).
-3. Set up the frame [from a phone](#from-a-phone) or [with the setup app](#with-the-setup-app).
+3. [Set up the frame](#set-up-the-frame) from a phone.
 
 ## First install
 
@@ -132,6 +132,8 @@ Keep the Client Secret private.
 
 The frame's hotspot has no internet, so save your Wi-Fi first and connect Strava after.
 Plug in USB if you can: on battery the page closes after 10 minutes (KEY opens it again).
+Saving a change the screen can show redraws the frame, on battery too. The QR code then
+makes way for the dashboard, and the page stays open for the rest of the 10 minutes.
 
 1. Press KEY and join the `stravaframe-XXXX` hotspot shown on the screen (scan the QR code).
    Open `http://192.168.4.1`, enter the 6-digit code from the screen and choose a password
@@ -145,12 +147,6 @@ Plug in USB if you can: on battery the page closes after 10 minutes (KEY opens i
 6. Strava returns you to the frame's page, which says **Strava connected** (log in again if
    it asks). If that page does not open, copy its whole address, go back to the frame's page,
    paste it into **Pasted address** and tap **Finish connecting**.
-
-### With the setup app
-
-On a computer, connect over USB and run `python3 app/stravaframe.py` (needs `pyserial`).
-Enter your Wi-Fi and Strava details, click **Let Stravaframe In!**, approve in the browser,
-then finish the remaining steps in the app.
 
 ### Settings
 
@@ -232,7 +228,6 @@ See the [quick start guide](docs/QUICKSTART.md) for battery life and the battery
     firmware/   Arduino sketch and the update module
     tools/      setup, build, flash and serial scripts
     tests/      host tests
-    app/        setup app
     docs/       quick start guide and design documents
 
 See the [long-term code quality and maintainability plan](docs/superpowers/plans/2026-12-27-code-quality-and-maintainability.md)
@@ -241,7 +236,7 @@ for improvement priorities, dependencies and completion criteria.
 ## Credits
 
 - Based on Ibis Dash, [ibisette/Ibis_Dash_Esp32s3_PhotoPainter](https://github.com/ibisette/Ibis_Dash_Esp32s3_PhotoPainter),
-  the source of the dashboard and setup app.
+  the source of the dashboard.
 - Inspired by [aitjcize/esp32-photoframe](https://github.com/aitjcize/esp32-photoframe)
   (web-based settings) and [falconphysics/MessageBoard](https://github.com/falconphysics/MessageBoard)
   (same board). No code is copied from either.
