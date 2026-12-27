@@ -87,6 +87,7 @@ USBCDC USBSerial;
 #include "ota_update.h"
 #include "settings_logic.h"
 #include "settings_store.h"
+#include "strava_paging.h"
 #include "display.h"
 #include "qr_screen.h"
 #include "web_auth.h"
@@ -1282,37 +1283,25 @@ bool fetchStravaData() {
   USBSerial.println();
   
   bool gotLast = false;
-  bool complete = false;
-  int page = 1;
+  int page = 0;
   int totalActivities = 0;
+  JsonDocument doc(&psramAllocator);
   
-  while (true) {
+  auto readPage = [&](int number) {
     feedWatchdog();
-    
+    page = number;
     String req = "https://www.strava.com/api/v3/athlete/activities?";
     req += "after=" + String(afterTS) + "&before=" + String(beforeTS);
     req += "&per_page=" + String(ACTIVITIES_PER_PAGE) + "&page=" + String(page);
-    
-    JsonDocument doc(&psramAllocator);
-    int code = -1;
-    for (int attempt = 1; attempt <= PAGE_ATTEMPTS; attempt++) {
-      if (attempt > 1) {
-        USBSerial.println("Retrying the page...");
-        delay(attempt * 2000);
-        feedWatchdog();
-      }
-      code = readActivityPage(req, doc);
-      // A rejected request (bad token, rate limit) will not improve by retrying.
-      if (code == 200 || (code >= 400 && code < 500)) break;
-    }
-    if (code != 200) break;
-    
+    return readActivityPage(req, doc);
+  };
+  
+  auto usePage = [&]() -> int {
     JsonArray arr = doc.as<JsonArray>();
     
     if (arr.size() == 0) {
       USBSerial.println("No more activities");
-      complete = true;
-      break;
+      return 0;
     }
     
     USBSerial.print("Page ");
@@ -1389,16 +1378,16 @@ bool fetchStravaData() {
       }
     }
     
-    page++;
-    
-    if (page > MAX_ACTIVITY_PAGES) {
-      USBSerial.println("Reached the page safety limit");
-      complete = true;
-      break;
-    }
-    
-    delay(200);
-  }
+    if (page == MAX_ACTIVITY_PAGES) USBSerial.println("Reached the page safety limit");
+    else delay(200);
+    return arr.size();
+  };
+  
+  bool complete = readAllPages(PAGE_ATTEMPTS, MAX_ACTIVITY_PAGES, readPage, usePage, [](int attempt) {
+    USBSerial.println("Retrying the page...");
+    delay(attempt * 2000);
+    feedWatchdog();
+  });
   
   if (!complete) {
     USBSerial.println("Strava fetch failed - keeping the previous numbers");
@@ -2192,10 +2181,14 @@ void processSerialCommand(String command) {
         } else {
           USBSerial.println("Fetching Strava data...");
           feedWatchdog();
-          fetchStravaData();
+          bool fetched = fetchStravaData();
           logWebMemory();
           disconnectWiFi();
           
+          if (!fetched) {
+            USBSerial.println("STRAVA_FAILED");
+            return;
+          }
           USBSerial.println("STRAVA_OK");
           USBSerial.print("Activities: "); USBSerial.println(activitiesCount);
           USBSerial.print("Distance: "); USBSerial.print(kmDone); USBSerial.println(" km");

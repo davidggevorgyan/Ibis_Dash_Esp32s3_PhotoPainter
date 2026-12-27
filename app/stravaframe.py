@@ -1010,7 +1010,8 @@ class StravaframeSetupWizard:
                     if self.serial_conn.in_waiting > 0:
                         response += self.serial_conn.read(self.serial_conn.in_waiting).decode('utf-8', errors='ignore')
                         if wait_for and (wait_for in response or
-                                         (wait_for == "SUCCESS" and "ERROR" in response)):
+                                         (wait_for == "SUCCESS" and "ERROR" in response) or
+                                         (wait_for == "DASHBOARD_DRAWN" and "_FAILED" in response)):
                             time.sleep(0.3)
                             if self.serial_conn.in_waiting > 0:
                                 response += self.serial_conn.read(self.serial_conn.in_waiting).decode('utf-8', errors='ignore')

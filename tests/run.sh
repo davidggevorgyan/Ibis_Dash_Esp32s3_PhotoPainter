@@ -6,3 +6,5 @@ c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_version_logic.cpp -o build/te
 build/test_version_logic
 c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_settings_logic.cpp -o build/test_settings_logic
 build/test_settings_logic
+c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_strava_paging.cpp -o build/test_strava_paging
+build/test_strava_paging
