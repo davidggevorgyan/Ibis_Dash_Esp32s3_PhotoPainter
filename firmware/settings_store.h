@@ -19,10 +19,13 @@ struct Settings {
 };
 
 Settings settingsLoad();
+// Whether saving these from the page would change what the screen shows.
+bool settingsChangeScreen(const Settings &incoming, const Settings &saved);
 // Why these can't be saved over the saved ones, as a message for the user, or "".
 String settingsProblem(const Settings &incoming, const Settings &saved);
 // A blank secret keeps the saved one. Returns "" or a message for the user.
 String settingsSave(const Settings &incoming);
 // Writes both exactly as given: an empty password is an open network.
 bool settingsSaveWifi(const String &ssid, const String &password);
-void settingsForgetSecrets();
+// Returns false if a secret may still be saved.
+bool settingsForgetSecrets();

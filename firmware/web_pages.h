@@ -331,7 +331,7 @@ function update(delay = 0) {
   $('moreNow').textContent = (miles() ? 'Miles' : 'Kilometres') + ', ' + $('dateFormat').selectedOptions[0].text +
     ', every ' + (+now.refreshHours === 1 ? 'hour' : now.refreshHours + ' hours');
   $('unsaved').hidden = !Object.keys(changes()).length;
-  if (!$('unsaved').hidden && $('msg').textContent === SAVED) say('');
+  if (!$('unsaved').hidden && [SAVED, REDRAWING].includes($('msg').textContent)) say('');
   clearTimeout(update.timer);
   update.timer = setTimeout(preview, delay);
 }
@@ -474,7 +474,8 @@ for (const form of document.forms) {
 let returned = new URLSearchParams(location.search);
 if (returned.has('code') || returned.has('error')) history.replaceState(null, '', '/');
 
-const SAVED = 'Saved. The frame redraws in a moment.';
+const SAVED = 'Saved. The screen stays as it is.';
+const REDRAWING = 'Saved. The frame is redrawing; this page may pause for a moment.';
 function say(text) {
   $('msg').textContent = text;
   $('msg').hidden = !text;
@@ -686,12 +687,12 @@ on('wifi', 'submit', async () => {
 });
 on('settings', 'submit', async () => {
   const sent = changes();
-  await api('POST', '/api/settings', sent);
+  const {redraws} = await api('POST', '/api/settings', sent);
   Object.assign(saved, sent);
   saves++;
   update();
   previewLater();
-  say(SAVED);
+  say(redraws ? REDRAWING : SAVED);
 });
 on('connect', 'submit', async () => {
   await api('POST', '/api/settings', {clientID: $('clientID').value, clientSecret: $('clientSecret').value});

@@ -4,7 +4,7 @@
 
 1. **Install the firmware** on your ESP32-S3-PhotoPainter: follow the README [first install](../README.md#first-install) (needs a Mac with Apple Silicon)
 2. **Create a Strava API app**: follow the README [steps with screenshots](../README.md#create-your-strava-api-app). Set **Authorization Callback Domain** to `stravaframe.local`. Strava requires a subscription for this
-3. **Set up** from your phone (below), or on a computer with the [setup app](../README.md#with-the-setup-app)
+3. **Set up** from your phone (below)
 
 ### From your phone
 
@@ -57,15 +57,13 @@ Your Strava stats will appear on the display.
 2. Open http://stravaframe.local (or the address on the screen) from a device on the same WiFi
 3. Update your preferences and save
 
-The page may not answer for a minute while the screen redraws. The setup app over USB works too.
+The page may not answer for a minute while the screen redraws.
 
 ---
 
 ## Need to Wipe Everything?
 
-**Option 1:** In the setup app → Options tab → "Delete Data"
-
-**Option 2:** Hold BOOT button for 5 seconds during startup
+Hold the BOOT button for 5 seconds during startup.
 
 ---
 

@@ -8,6 +8,8 @@
 std::map<std::string, String> Preferences::strings;
 std::map<std::string, float> Preferences::floats;
 std::map<std::string, int> Preferences::ints;
+bool Preferences::unavailable;
+bool Preferences::stuck;
 
 int main() {
   // As firmware without goal types, stats and date formats saved them.
@@ -61,6 +63,28 @@ int main() {
   assert(settingsProblem(unsaved, saved) != "");
   assert(settingsLoad().sport == "Ride" && settingsLoad().goalCount == saved.goalCount);
 
+  // Only a change the screen can show redraws it. The page sends blank secrets to keep them.
+  Settings page = saved;
+  page.clientSecret = "";
+  page.refreshToken = "";
+  assert(!settingsChangeScreen(page, saved));
+  page.refreshHours = saved.refreshHours + 1;
+  assert(!settingsChangeScreen(page, saved));
+  for (String Settings::*field : {&Settings::title, &Settings::sport, &Settings::clientId, &Settings::clientSecret,
+                                  &Settings::refreshToken, &Settings::goalType, &Settings::periodStats,
+                                  &Settings::latestStats, &Settings::units, &Settings::layout, &Settings::dateFormat}) {
+    Settings edited = page;
+    edited.*field = "new";
+    assert(settingsChangeScreen(edited, saved));
+  }
+  for (float Settings::*field : {&Settings::goal, &Settings::goalTime, &Settings::goalCount, &Settings::goalElev}) {
+    Settings edited = page;
+    edited.*field += 1;
+    assert(settingsChangeScreen(edited, saved));
+  }
+  page.trackPeriod = saved.trackPeriod + 1;
+  assert(settingsChangeScreen(page, saved));
+
   // Damaged values load as their defaults.
   Preferences::strings["goalType"] = "steps";
   Preferences::strings["periodStats"] = "count";
@@ -70,6 +94,18 @@ int main() {
   s = settingsLoad();
   assert(s.goalType == "distance" && s.periodStats == "count,time" && s.latestStats == "distance,pace,duration");
   assert(s.goal == 1000 && s.goalCount == 100);
+
+  // Forgetting only reports success when the values are really gone.
+  Preferences::strings = {{"ssid", "Home"}, {"password", "p"}, {"clientSecret", "s"}, {"refreshToken", "t"}};
+  Preferences::stuck = true;
+  assert(!settingsForgetSecrets());
+  Preferences::stuck = false;
+  Preferences::unavailable = true;
+  assert(!settingsForgetSecrets());
+  Preferences::unavailable = false;
+  assert(settingsForgetSecrets());
+  assert(Preferences::strings.size() == 1 && Preferences::strings.count("ssid") == 1);
+  assert(settingsForgetSecrets());  // nothing left to remove
 
   std::puts("settings store tests passed");
 }
