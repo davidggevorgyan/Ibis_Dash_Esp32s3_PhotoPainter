@@ -53,11 +53,11 @@ Your Strava stats will appear on the display.
 
 ## Need to Change Settings?
 
-1. Press KEY
+1. On battery, press KEY. While plugged in (computer or charger) the page is always on, so you can skip this
 2. Open http://stravaframe.local (or the address on the screen) from a device on the same WiFi
 3. Update your preferences and save
 
-The setup app over USB works too.
+The page may not answer for a minute while the screen redraws. The setup app over USB works too.
 
 ---
 

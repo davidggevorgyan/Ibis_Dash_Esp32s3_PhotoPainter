@@ -172,6 +172,7 @@ static const int CYCLING_TYPES_COUNT = 7;
 RTC_DATA_ATTR int bootCount = 0;
 RTC_DATA_ATTR bool wasManualWake = false;
 RTC_DATA_ATTR time_t lastStravaFetchEpoch = 0;
+RTC_DATA_ATTR time_t lastUpdateEpoch = 0;  // last dashboard update, successful or not
 RTC_DATA_ATTR time_t lastNtpSyncEpoch = 0;  // Track when we last synced NTP
 RTC_DATA_ATTR int dashYear = 0;
 RTC_DATA_ATTR int dashMonth = 0;
@@ -1936,6 +1937,7 @@ void updateStravaAndDisplay(bool forceFetch, bool forceRedraw) {
   
   checkForUpdate();
   logWebMemory();
+  lastUpdateEpoch = time(nullptr);
   
   USBSerial.println("========== UPDATE COMPLETE ==========\n");
 }
@@ -2815,6 +2817,14 @@ void loop() {
   if (hotspotRunning() && onUsbPower()) settingsOpenedAt = millis();
   if (settingsPageOpen && millis() - settingsOpenedAt >= SETTINGS_PAGE_MS) {
     closeSettings();
+  }
+  
+  // While plugged in there is no timer wake, so the scheduled update happens here.
+  if (usbDisconnectCount == 0 && !settingsPageOpen && !hotspotRunning() &&
+      time(nullptr) - lastUpdateEpoch >= (time_t)REFRESH_HOURS * 3600 &&
+      WIFI_SSID.length() > 0 && hasStravaCredentials()) {
+    USBSerial.println("\n>>> Scheduled update while plugged in <<<");
+    updateStravaAndDisplay(true, false);
   }
   
   if (sleepRequested) {

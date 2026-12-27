@@ -87,6 +87,12 @@ On a computer, connect over USB and run `python3 app/stravaframe.py` (needs `pys
 Enter your Wi-Fi and Strava details, click **Let Stravaframe In!**, approve in the browser,
 then finish the remaining steps in the app.
 
+## Settings page while charging
+
+While the frame is plugged in (computer or charger) it stays awake, so you can open
+`http://stravaframe.local` at any time without pressing KEY. It may not answer for a minute
+while the screen redraws. On battery the frame sleeps: press KEY to open the page.
+
 ## Buttons
 
 | Button | What it does |
