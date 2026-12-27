@@ -60,7 +60,8 @@ fork this project, change it to your fork.
 ## Strava API access
 
 1. Go to [strava.com/settings/api](https://www.strava.com/settings/api).
-2. Create an application and set **Authorization Callback Domain** to `localhost`.
+2. Create an application and set **Authorization Callback Domain** to `stravaframe.local`.
+   (The setup app's `localhost` address works with this too.)
 3. Keep its Client ID and Client Secret for the steps below.
 
 ### From a phone
@@ -76,8 +77,9 @@ Plug in USB if you can: on battery the page closes after 10 minutes (KEY opens i
    your password.
 4. Under **Strava**, enter the Client ID and Client secret. Tap **Connect Strava**, then
    **Approve on Strava**, and approve.
-5. A `localhost` page fails to load. That is expected. Copy its whole address, go back to
-   the frame's page, paste it into **Pasted address** and tap **Finish connecting**.
+5. Strava returns you to the frame's page, which says **Strava connected** (log in again if
+   it asks). If that page does not open, copy its whole address, go back to the frame's page,
+   paste it into **Pasted address** and tap **Finish connecting**.
 
 ### With the setup app
 

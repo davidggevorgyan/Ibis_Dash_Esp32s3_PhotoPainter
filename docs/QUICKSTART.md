@@ -3,7 +3,7 @@
 ## Setup
 
 1. **Flash the firmware** to your ESP32-S3-PhotoPainter: do the one-time Arduino IDE upload (steps 1-3 of the README [first install](../README.md#first-install)), then follow [Building and updating](../README.md#building-and-updating) (flashing needs macOS)
-2. **Create a Strava API app** at [strava.com/settings/api](https://www.strava.com/settings/api). Set **Authorization Callback Domain** to `localhost`
+2. **Create a Strava API app** at [strava.com/settings/api](https://www.strava.com/settings/api). Set **Authorization Callback Domain** to `stravaframe.local`
 3. **Set up** from your phone (below), or on a computer with the [setup app](../README.md#with-the-setup-app)
 
 ### From your phone
@@ -14,7 +14,7 @@ The frame's hotspot has no internet, so save your WiFi first and connect Strava 
 2. **Switch your phone back** to your home WiFi
 3. **Press KEY**, open http://stravaframe.local (or the address on the screen) and log in with your password
 4. Under **Dashboard**, enter your name and goal. Under **Strava**, enter the Client ID and Client secret. Tap **Connect Strava**, then **Approve on Strava**, and approve
-5. A `localhost` page **fails to load**. That is expected. Copy its whole address, go back to the frame's page, paste it into **Pasted address** and tap **Finish connecting**
+5. Strava returns you to the frame's page, which says **Strava connected**. If that page does not open, copy its whole address, go back to the frame's page, paste it into **Pasted address** and tap **Finish connecting**
 
 Your Strava stats will appear on the display.
 

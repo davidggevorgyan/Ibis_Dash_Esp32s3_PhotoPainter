@@ -57,19 +57,19 @@ a{color:#c4320a}
 <label for="trackPeriod">Tracking period</label>
 <select id="trackPeriod"><option value="0">Year</option><option value="1">Month</option><option value="2">Week</option></select>
 <label for="refreshHours">Refresh every (hours)</label><input id="refreshHours" type="number" min="1" max="168" required>
-<h2>Strava</h2>
-<label for="clientID">Client ID</label><input id="clientID" inputmode="numeric" autocomplete="off">
-<label for="clientSecret">Client secret <span class="s" id="clientSecretSet"></span></label>
-<input id="clientSecret" type="password" autocomplete="new-password" placeholder="Blank keeps the saved one">
-<label for="refreshToken">Refresh token <span class="s" id="refreshTokenSet"></span></label>
-<input id="refreshToken" type="password" autocomplete="new-password" placeholder="Blank keeps the saved one">
 <button>Save</button>
 </form>
 
-<button id="connect">Connect Strava</button>
+<form id="connect">
+<h2>Strava <span class="s" id="refreshTokenSet"></span></h2>
+<label for="clientID">Client ID</label><input id="clientID" inputmode="numeric" autocomplete="off">
+<label for="clientSecret">Client secret <span class="s" id="clientSecretSet"></span></label>
+<input id="clientSecret" type="password" autocomplete="new-password" placeholder="Blank keeps the saved one">
+<button>Connect Strava</button>
+</form>
 <div id="strava" hidden>
-<p>1. <a id="authlink" target="_blank" rel="noopener noreferrer">Approve on Strava</a><br>
-2. The browser then fails to open a "localhost" page. Copy that whole address and paste it here.</p>
+<p><a id="authlink" target="_blank" rel="noopener noreferrer">Approve on Strava</a>. You then come back here and it connects by itself.</p>
+<p class="s">If that page does not open, copy its whole address and paste it here.</p>
 <form id="finish">
 <label for="pasted">Pasted address</label><input id="pasted" autocomplete="off" required>
 <button>Finish connecting</button>
@@ -97,7 +97,10 @@ a{color:#c4320a}
 <script>
 const $ = id => document.getElementById(id);
 const FIELDS = ['name','title','sport','goal','trackPeriod','refreshHours','clientID'];
-const SECRETS = ['clientSecret','refreshToken'];
+const SECRETS = ['clientSecret'];
+// Set when Strava sent the browser back here; kept until the user is logged in.
+let returned = new URLSearchParams(location.search);
+if (returned.has('code') || returned.has('error')) history.replaceState(null, '', '/');
 
 function say(text) {
   $('msg').textContent = text;
@@ -124,7 +127,28 @@ async function api(method, path, data) {
 async function show() {
   const {mode} = await api('GET', '/api/state');
   for (const id of ['setup','login','ready']) $(id).hidden = id !== mode;
-  if (mode === 'ready') await load();
+  if (mode === 'ready') {
+    await load();
+    await finishRedirect();
+  }
+}
+
+async function finishRedirect() {
+  const code = returned.get('code');
+  const state = returned.get('state') || '';
+  const refused = returned.has('error');
+  returned = new URLSearchParams();
+  if (refused) return say('Strava was not approved. Tap Connect Strava to try again.');
+  if (code) await connectStrava({code, state});
+}
+
+async function connectStrava(data) {
+  say('Connecting...');
+  await api('POST', '/api/strava/code', data);
+  $('finish').reset();
+  $('strava').hidden = true;
+  await load();
+  say('Strava connected. The frame redraws in a moment.');
 }
 
 async function load() {
@@ -133,7 +157,8 @@ async function load() {
   for (const id of SECRETS) $(id).value = '';
   $('ssid').value = s.ssid;
   $('wifipw').value = '';
-  for (const id of ['passwordSet','clientSecretSet','refreshTokenSet']) $(id).textContent = s[id] ? 'Set' : 'Not set';
+  for (const id of ['passwordSet','clientSecretSet']) $(id).textContent = s[id] ? 'Set' : 'Not set';
+  $('refreshTokenSet').textContent = s.refreshTokenSet ? 'Connected' : 'Not connected';
   $('version').textContent = s.version;
 }
 
@@ -208,19 +233,14 @@ on('settings', 'submit', async () => {
   await save();
   say('Saved.');
 });
-on('connect', 'click', async () => {
+on('connect', 'submit', async () => {
   await save();
   const {url} = await api('GET', '/api/strava/url');
   $('authlink').href = url;
   $('strava').hidden = false;
 });
 on('finish', 'submit', async () => {
-  say('Connecting...');
-  await api('POST', '/api/strava/code', {code: $('pasted').value});
-  $('finish').reset();
-  $('strava').hidden = true;
-  await load();
-  say('Strava connected. The frame redraws in a moment.');
+  await connectStrava({code: $('pasted').value});
 });
 on('change', 'submit', async () => {
   await api('POST', '/api/password', {current: $('current').value, password: $('next').value});

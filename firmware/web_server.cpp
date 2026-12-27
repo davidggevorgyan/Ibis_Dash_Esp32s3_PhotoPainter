@@ -210,6 +210,7 @@ static unsigned long refreshAskedAt = 0;
 // until the token changes or the old client ID is put back.
 static String staleToken;
 static String staleClientId;
+static String stravaState;
 
 enum WifiResult { WIFI_NONE, WIFI_PENDING, WIFI_OK, WIFI_FAILED };
 static WifiResult wifiResult = WIFI_NONE;
@@ -399,15 +400,21 @@ static void getWifiResult() {
 static void getStravaUrl() {
   const String clientId = settingsLoad().clientId;
   if (!isNumber(clientId.c_str())) return fail(400, "Save your Strava client ID first");
+  stravaState = String(esp_random(), HEX) + String(esp_random(), HEX);
   JsonDocument doc;
   doc["url"] = "https://www.strava.com/oauth/authorize?client_id=" + clientId +
-               "&response_type=code&redirect_uri=http://localhost&approval_prompt=force&scope=read,activity:read_all";
+               "&response_type=code&redirect_uri=http://stravaframe.local&state=" + stravaState +
+               "&approval_prompt=force&scope=read,activity:read_all";
   reply(200, doc);
 }
 
 static void postStravaCode() {
   const String code = extractStravaCode(server.arg("code").c_str()).c_str();
   if (code.length() == 0) return fail(400, "That is not a Strava address or code");
+  // Sent when the page was opened by a redirect, so a link from someone else cannot connect their account.
+  if (server.hasArg("state") && (stravaState.length() == 0 || server.arg("state") != stravaState)) {
+    return fail(400, "That approval is out of date. Tap Connect Strava again.");
+  }
   if (hotspotRunning()) return fail(409, "Connect the frame to Wi-Fi first");
   Settings s = settingsLoad();
   if (s.clientId.length() == 0 || s.clientSecret.length() == 0) {
