@@ -16,6 +16,8 @@ struct DashboardData;
 
 // Provided by the sketch.
 DashboardData dashboardData(const Settings &settings);  // what the screen would show now with these
+// False while the numbers are still those of another sport or period, until the next fetch.
+bool totalsMatch(const Settings &settings);
 void applySavedSettings(bool credentialsChanged);
 bool updatePowerOk();  // on USB power, or the battery is full enough to install firmware
 String latestActivityName();  // as the header would show it, or ""

@@ -13,7 +13,7 @@ The frame's hotspot has no internet, so save your WiFi first and connect Strava 
 1. **On the frame's hotspot:** press KEY and join the `stravaframe-XXXX` network on the screen (scan the QR code). Open http://192.168.4.1, enter the 6-digit code and choose a password. Under **Wi-Fi**, enter your home network (2.4 GHz) and tap **Change Wi-Fi**
 2. **Switch your phone back** to your home WiFi
 3. **Press KEY**, open http://stravaframe.local (or the address on the screen) and log in with your password
-4. Under **Dashboard**, enter your goal. Under **Strava**, enter the Client ID and Client secret. Tap **Connect Strava**, then **Approve on Strava**, and approve
+4. Enter your goal and tap **Save**. Under **Strava**, enter the Client ID and Client secret. Tap **Connect Strava**, then **Approve on Strava**, and approve
 5. Strava returns you to the frame's page, which says **Strava connected**. If that page does not open, copy its whole address, go back to the frame's page, paste it into **Pasted address** and tap **Finish connecting**
 
 Your Strava stats will appear on the display.

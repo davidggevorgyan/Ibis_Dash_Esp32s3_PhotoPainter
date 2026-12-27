@@ -24,18 +24,18 @@ The default layout, with a red header, goal progress and the latest activity.
 
 ### Editorial
 
-Large season distance beside a red panel for the latest activity.
+Your goal total in large digits beside a red panel for the latest activity.
 
 <img src="docs/images/stravaframe-editorial.jpg" width="800" alt="Rendered Editorial dashboard in a wooden frame, with large season distance and a red latest-activity panel">
 
 ### Filled number
 
-The season distance is its own progress bar: the digits fill from left to right as you
+Your goal total is its own progress bar: the digits fill from left to right as you
 get closer to your goal, from blue through red to yellow.
 
 <img src="docs/images/stravaframe-filled.jpg" width="800" alt="Filled number dashboard in a wooden frame on a desk, with a giant season distance filled from blue through red to yellow and a dashed line marking the goal">
 
-*Choose a layout under Layout on the settings page.*
+*Choose a layout with Change layout on the settings page.*
 
 </details>
 
@@ -139,7 +139,7 @@ Plug in USB if you can: on battery the page closes after 10 minutes (KEY opens i
 2. Put the phone back on your home Wi-Fi.
 3. Press KEY. Open `http://stravaframe.local` or the address on the screen, and log in with
    your password.
-4. Under **Dashboard**, fill in the [settings](#settings) and tap **Save**.
+4. Choose your goal and numbers (see [Settings](#settings)) and tap **Save**.
 5. Under **Strava**, enter the Client ID and Client secret. Tap **Connect Strava**, then
    **Approve on Strava**, and approve. Leave the activity permission ticked.
 6. Strava returns you to the frame's page, which says **Strava connected** (log in again if
@@ -154,29 +154,31 @@ then finish the remaining steps in the app.
 
 ### Settings
 
-<img src="docs/images/stravaframe-web-ui.png" width="760" alt="Stravaframe web settings with Classic, Editorial and Filled number layout previews, Dashboard, Strava, Wi-Fi, password and firmware controls">
+<img src="docs/images/stravaframe-web-ui.png" width="760" alt="Stravaframe settings page with a live picture of the frame, outlined numbers to change, the goal, more options, and Strava, Wi-Fi, password and firmware rows">
 
 *The web settings page, shown with sample data and no credentials.*
 
 | Setting | What it does |
 |---------|--------------|
 | Title | The header of every layout. Leave blank to show your latest activity's name (basic Latin characters only) |
-| Layout | **Classic** (default): red header, goal bar and latest activity. **Editorial**: large season distance beside a red panel for the latest activity. **Filled number**: a giant season distance that fills with colour as you near your goal. On all of them, the black line on the progress bar (or number) is where you need to be today to finish on target. Past your goal, the bar or number stands for the distance done and the line marks the goal; on Classic and Editorial the extra changes colour |
+| Layout | **Classic** (default): red header, goal bar and latest activity. **Editorial**: your goal total in large digits beside a red panel for the latest activity. **Filled number**: a giant goal total that fills with colour as you near your goal. On all of them, the black line on the progress bar (or number) is where you need to be today to finish on target. Past your goal, the bar or number stands for the distance done and the line marks the goal; on Classic and Editorial the extra changes colour |
 | Sport | Run, Ride, Swim, Hike or Walk. Ride counts all cycling types |
-| Goal | Your target for the tracking period, in the chosen units |
-| Units | Kilometres (default) or miles. Applies to the goal, distances, elevation, pace and speed on the frame. Swim pace is per 100 m or 100 yd |
-| Tracking period | Year, month or week |
+| Goal | Your target: distance, hours, number of activities, or climbing (not for Swim) |
+| Every | How long the goal runs: year, month or week |
+| Numbers | Two next to your goal and three for the last activity. Click an outlined number on the picture, or use the list below it on small screens. If you pick one that is already shown, the two swap places |
+| Units | Kilometres (default) or miles, on every layout. Climbing is in metres or feet. Swim pace is per 100 m or 100 yd |
 | Date format | THU 24 DEC (default), THU DEC 24, 24/12/2026, 12/24/2026 or 2026-12-24. Applies to every date on the frame |
 | Refresh every (hours) | 1 to 168, default 12. Longer saves battery |
 
 The same page also changes the Wi-Fi network and the settings password, checks for a new
 version and accepts a firmware file.
 
-The settings page uses a Strava-inspired light design with orange gradients and responsive
-cards: two columns on larger screens, one on phones. All styling is served by the frame,
-so it also works on the setup hotspot without internet. Colours and surfaces use shared
-CSS variables in `firmware/web_pages.h`. The Layout section picks how the e-paper
-dashboard looks; the settings page itself keeps one design.
+The frame draws the picture from its own data, so you see your changes before you save them.
+For a sport or period the frame hasn't fetched yet, the numbers appear after you save. If the
+picture can't load, the page shows a sample one and you can still change everything.
+
+The frame serves the whole page itself, so it also works on the setup hotspot without
+internet. Colours and surfaces use shared CSS variables in `firmware/web_pages.h`.
 Password and client-secret fields have a **Show / Hide** button to inspect exactly what
 you typed, including spaces. Saved secrets are never sent back to the page.
 

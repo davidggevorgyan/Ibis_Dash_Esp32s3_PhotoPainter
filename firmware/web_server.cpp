@@ -298,17 +298,44 @@ static void getPreview() {
   }
 }
 
-// The screen as it would be drawn now, optionally with another layout.
+// The settings with those the request sends, except for Wi-Fi and Strava.
+static Settings withArguments(Settings s) {
+  if (server.hasArg("title")) s.title = server.arg("title");
+  if (server.hasArg("sport")) s.sport = server.arg("sport");
+  if (server.hasArg("goalType")) s.goalType = server.arg("goalType");
+  if (server.hasArg("goal")) s.goal = server.arg("goal").toFloat();
+  if (server.hasArg("goalTime")) s.goalTime = server.arg("goalTime").toFloat();
+  if (server.hasArg("goalCount")) s.goalCount = server.arg("goalCount").toFloat();
+  if (server.hasArg("goalElev")) s.goalElev = server.arg("goalElev").toFloat();
+  if (server.hasArg("periodStats")) s.periodStats = server.arg("periodStats");
+  if (server.hasArg("latestStats")) s.latestStats = server.arg("latestStats");
+  if (server.hasArg("units")) s.units = server.arg("units");
+  if (server.hasArg("refreshHours")) s.refreshHours = server.arg("refreshHours").toInt();
+  if (server.hasArg("trackPeriod")) s.trackPeriod = server.arg("trackPeriod").toInt();
+  if (server.hasArg("layout")) s.layout = server.arg("layout");
+  if (server.hasArg("dateFormat")) s.dateFormat = server.arg("dateFormat");
+  return s;
+}
+
+// The settings to preview, or false after answering that they can't be used.
+static bool previewSettings(Settings &settings) {
+  const Settings saved = settingsLoad();
+  settings = withArguments(saved);
+  const String problem = settingsProblem(settings, saved);
+  if (problem.length() > 0) fail(400, problem);
+  return problem.length() == 0;
+}
+
+// The screen as it would be drawn now, with the settings the request sends.
 static void getPreviewImage() {
-  const Settings settings = settingsLoad();
-  const String layout = server.hasArg("layout") ? server.arg("layout") : settings.layout;
-  if (!validLayout(layout.c_str())) return fail(400, "Unknown layout");
+  Settings settings;
+  if (!previewSettings(settings)) return;
   uint8_t *buffer = static_cast<uint8_t *>(ps_malloc(PreviewImage::SIZE));
   if (!buffer) return fail(503, "Not enough memory for the preview");
 
   const unsigned long started = millis();
   PreviewImage image(buffer);
-  dashboardDraw(image, dashboardData(settings), layout.c_str());
+  dashboardDraw(image, dashboardData(settings), settings.layout.c_str());
   const unsigned long drawn = millis();
   server.sendHeader("Cache-Control", "no-store");
   server.setContentLength(PreviewImage::SIZE);
@@ -325,8 +352,43 @@ static void getPreviewImage() {
     if (written < count) break;
   }
   free(buffer);
-  USBSerial.printf("[web] preview %s: drawn in %lu ms, %s %lu ms\n", layout.c_str(), drawn - started,
+  USBSerial.printf("[web] preview %s: drawn in %lu ms, %s %lu ms\n", settings.layout.c_str(), drawn - started,
                    sent == PreviewImage::SIZE ? "sent in" : "stopped after", millis() - drawn);
+}
+
+class NoPicture : public Adafruit_GFX {
+public:
+  NoPicture() : Adafruit_GFX(PreviewImage::WIDTH_PX, PreviewImage::HEIGHT_PX) {}
+  void drawPixel(int16_t, int16_t, uint16_t) override {}
+  void fillScreen(uint16_t) override {}
+};
+
+class PartList : public Parts {
+public:
+  explicit PartList(JsonArray list) : list(list) {}
+  void begin(const Part &part) override {
+    JsonObject entry = list.add<JsonObject>();
+    entry["name"] = part.name;
+    entry["x"] = part.x;
+    entry["y"] = part.y;
+    entry["width"] = part.width;
+    entry["height"] = part.height;
+  }
+
+private:
+  JsonArray list;
+};
+
+// Where each part of that picture is.
+static void getPreviewParts() {
+  Settings settings;
+  if (!previewSettings(settings)) return;
+  JsonDocument doc;
+  doc["loaded"] = totalsMatch(settings);
+  NoPicture nowhere;
+  PartList parts(doc["parts"].to<JsonArray>());
+  dashboardDraw(nowhere, dashboardData(settings), settings.layout.c_str(), parts);
+  reply(200, doc);
 }
 
 static void getState() {
@@ -425,21 +487,7 @@ static void savedFromPage(bool credentialsChanged) {
 
 static void postSettings() {
   const Settings saved = settingsLoad();
-  Settings s = saved;
-  if (server.hasArg("title")) s.title = server.arg("title");
-  if (server.hasArg("sport")) s.sport = server.arg("sport");
-  if (server.hasArg("goalType")) s.goalType = server.arg("goalType");
-  if (server.hasArg("goal")) s.goal = server.arg("goal").toFloat();
-  if (server.hasArg("goalTime")) s.goalTime = server.arg("goalTime").toFloat();
-  if (server.hasArg("goalCount")) s.goalCount = server.arg("goalCount").toFloat();
-  if (server.hasArg("goalElev")) s.goalElev = server.arg("goalElev").toFloat();
-  if (server.hasArg("periodStats")) s.periodStats = server.arg("periodStats");
-  if (server.hasArg("latestStats")) s.latestStats = server.arg("latestStats");
-  if (server.hasArg("units")) s.units = server.arg("units");
-  if (server.hasArg("refreshHours")) s.refreshHours = server.arg("refreshHours").toInt();
-  if (server.hasArg("trackPeriod")) s.trackPeriod = server.arg("trackPeriod").toInt();
-  if (server.hasArg("layout")) s.layout = server.arg("layout");
-  if (server.hasArg("dateFormat")) s.dateFormat = server.arg("dateFormat");
+  Settings s = withArguments(saved);
   const String clientId = trimmed(server.arg("clientID").c_str()).c_str();
   if (server.hasArg("clientID")) s.clientId = clientId;
   // Blank keeps the saved secret; the Wi-Fi fields are never taken from here.
@@ -598,6 +646,7 @@ static void addRoutes() {
   route("/api/setup", HTTP_POST, postSetup, false);
   route("/api/login", HTTP_POST, postLogin, false);
   route("/api/logout", HTTP_POST, postLogout, true);
+  route("/api/preview", HTTP_GET, getPreviewParts, true);
   route("/api/preview.bmp", HTTP_GET, getPreviewImage, true);
   route("/api/settings", HTTP_GET, getSettings, true);
   route("/api/settings", HTTP_POST, postSettings, true);

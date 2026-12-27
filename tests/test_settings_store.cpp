@@ -48,6 +48,19 @@ int main() {
   s.goal = 0.6f;
   assert(settingsSave(s) != "" && settingsLoad().goal == 0.5f);
 
+  // The preview checks unsaved settings without saving them.
+  const Settings saved = settingsLoad();
+  Settings unsaved = saved;
+  unsaved.sport = "Swim";
+  unsaved.goalCount = 250;
+  assert(settingsProblem(unsaved, saved) == "");
+  unsaved.goalCount = 2.5f;
+  assert(settingsProblem(unsaved, saved) != "");
+  unsaved = saved;
+  unsaved.goal = 0.6f;
+  assert(settingsProblem(unsaved, saved) != "");
+  assert(settingsLoad().sport == "Ride" && settingsLoad().goalCount == saved.goalCount);
+
   // Damaged values load as their defaults.
   Preferences::strings["goalType"] = "steps";
   Preferences::strings["periodStats"] = "count";

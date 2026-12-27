@@ -51,8 +51,7 @@ Settings settingsLoad() {
   return s;
 }
 
-String settingsSave(const Settings &incoming) {
-  const Settings saved = settingsLoad();
+String settingsProblem(const Settings &incoming, const Settings &saved) {
   if (!validSport(incoming.sport.c_str())) return "Sport must be Run, Ride, Swim, Hike or Walk";
   if (!validNumbers(incoming.refreshHours, incoming.trackPeriod)) return "Refresh must be 1-168 hours, period 0-2";
   if (!validGoalType(incoming.goalType.c_str())) return "Unknown goal type";
@@ -67,6 +66,13 @@ String settingsSave(const Settings &incoming) {
   if (!validLayout(incoming.layout.c_str())) return "Unknown layout";
   if (!validUnits(incoming.units.c_str())) return "Units must be km or mi";
   if (!validDateFormat(incoming.dateFormat.c_str())) return "Unknown date format";
+  return "";
+}
+
+String settingsSave(const Settings &incoming) {
+  const Settings saved = settingsLoad();
+  const String problem = settingsProblem(incoming, saved);
+  if (problem.length() > 0) return problem;
 
   Preferences prefs;
   if (!prefs.begin("config", false)) return "Could not open settings storage";

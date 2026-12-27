@@ -1438,33 +1438,58 @@ String latestActivityName() {
   return lastDateStr.length() > 0 ? String(drawableText(lastTitle.c_str()).c_str()) : String();
 }
 
+std::string titleFor(const String &custom, const String &latestName, int period) {
+  int year = dashYear, month = dashMonth, week = dashWeek;
+  int fetched = -1;
+  sscanf(totalsKey, "%d", &fetched);
+  struct tm now;
+  if (period != fetched && getLocalTime(&now, 0)) {  // the fetch only sets these for its own period
+    year = now.tm_year + 1900;
+    month = now.tm_mon + 1;
+    week = now.tm_yday / 7 + 1;
+  }
+  return dashboardTitle(custom.c_str(), latestName.c_str(), period, year, month, week);
+}
+
 std::string headerTitle() {
-  return dashboardTitle(CUSTOM_TITLE.c_str(), latestActivityName().c_str(), TRACK_PERIOD, dashYear, dashMonth, dashWeek);
+  return titleFor(CUSTOM_TITLE, latestActivityName(), TRACK_PERIOD);
+}
+
+bool totalsMatch(const Settings &s) {
+  int period;
+  char sport[16];
+  if (sscanf(totalsKey, "%d:%*ld:%15s", &period, sport) != 2) return true;  // nothing fetched yet
+  return period == s.trackPeriod && s.sport == sport;
 }
 
 DashboardData dashboardData(const Settings &s) {
   DashboardData data;
-  data.title = headerTitle();
+  const bool match = totalsMatch(s);
+  data.title = titleFor(s.title, match ? latestActivityName() : String(), s.trackPeriod);
   data.lowBattery = lowBatteryMode;
   data.sport = s.sport.c_str();
   data.miles = s.units == "mi";
   data.goalType = goalTypeFor(s.goalType.c_str(), data.sport);
   data.goal = data.goalType == "time" ? s.goalTime : data.goalType == "count" ? s.goalCount
             : data.goalType == "elevation" ? s.goalElev : s.goal;
-  data.totals = totals;
-  data.latest = latest;
+  if (match) {
+    data.totals = totals;
+    data.latest = latest;
+  }
   data.periodStats = parsePeriodStats(s.periodStats.c_str());
   data.latestStats = parseLatestStats(s.latestStats.c_str());
   struct tm now;
   if (getLocalTime(&now, 0)) {
     const PeriodDay today =
-        periodDay(TRACK_PERIOD, now.tm_year + 1900, now.tm_mon + 1, now.tm_mday, now.tm_yday, now.tm_wday);
+        periodDay(s.trackPeriod, now.tm_year + 1900, now.tm_mon + 1, now.tm_mday, now.tm_yday, now.tm_wday);
     data.target = today.share();
     data.daysLeft = today.left();
   }
-  data.date = formatDate(lastDateStr.c_str(), s.dateFormat.c_str());
-  data.note = lastTitle.c_str();
-  data.route = decodePolyline(lastPolyline.c_str());
+  if (match) {
+    data.date = formatDate(lastDateStr.c_str(), s.dateFormat.c_str());
+    data.route = decodePolyline(lastPolyline.c_str());
+  }
+  data.note = match || lastDateStr.length() == 0 ? lastTitle.c_str() : "Not loaded yet";
 
   char status[40];
   data.statusColor = GxEPD_BLACK;

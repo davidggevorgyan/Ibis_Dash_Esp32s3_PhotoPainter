@@ -19,6 +19,8 @@ struct Settings {
 };
 
 Settings settingsLoad();
+// Why these can't be saved over the saved ones, as a message for the user, or "".
+String settingsProblem(const Settings &incoming, const Settings &saved);
 // A blank secret keeps the saved one. Returns "" or a message for the user.
 String settingsSave(const Settings &incoming);
 // Writes both exactly as given: an empty password is an open network.
