@@ -2,7 +2,7 @@
 
 ## Setup
 
-1. **Flash the firmware** to your ESP32-S3-PhotoPainter: do the one-time Arduino IDE upload (steps 1-3 of the README [first install](../README.md#first-install)), then follow [Building and updating](../README.md#building-and-updating) (flashing needs macOS)
+1. **Install the firmware** on your ESP32-S3-PhotoPainter: follow the README [first install](../README.md#first-install) (needs a Mac with Apple Silicon)
 2. **Create a Strava API app** at [strava.com/settings/api](https://www.strava.com/settings/api). Set **Authorization Callback Domain** to `stravaframe.local`
 3. **Set up** from your phone (below), or on a computer with the [setup app](../README.md#with-the-setup-app)
 

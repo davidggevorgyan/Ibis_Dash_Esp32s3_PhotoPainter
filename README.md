@@ -11,37 +11,47 @@ goal, and runs from the battery between refreshes.
 
 - Waveshare ESP32-S3-PhotoPainter (7.3" colour e-paper) with a LiPo battery and USB-C cable
 - A Strava account with an API application
-- A Mac for installing over USB
+- A Mac with Apple Silicon for installing over USB (no Arduino IDE or Rosetta needed)
 
 ## First install
 
-1. Install the Arduino IDE and ESP32 board support, version 2.0.17.
-2. Choose the board settings below.
-3. Upload any sketch (Blink is fine) once. This writes the bootloader and partition table.
-4. Run the build and flash commands under [Building and updating](#building-and-updating).
-5. Set up [from a phone](#from-a-phone) or [with the setup app](#with-the-setup-app).
+1. Plug the frame into your Mac with a USB-C data cable and turn it on.
+2. In Terminal, get the code. If macOS offers to install the command line developer tools,
+   accept, then run the command again.
 
-| Setting | Value |
-|---------|-------|
-| Board | ESP32S3 Dev Module |
-| USB CDC On Boot | Disabled |
-| Flash Mode | DIO (not OPI) |
-| Flash Size | 16MB (128Mb) |
-| PSRAM | OPI PSRAM |
-| Partition Scheme | 16M Flash (3MB APP/9.9MB FATFS) |
+       git clone https://github.com/davidggevorgyan/Stravaframe.git
+       cd Stravaframe
+
+3. Download the build tools (once, a large download):
+
+       tools/setup.sh
+
+4. Build the firmware, using the number of the
+   [latest release](https://github.com/davidggevorgyan/Stravaframe/releases/latest)
+   without the `v`:
+
+       tools/build.sh 1.1.2
+
+5. Install it. `--full` also writes the startup files, so use it for the first install:
+
+       tools/flash.sh --full
+
+6. Set up [from a phone](#from-a-phone) or [with the setup app](#with-the-setup-app).
+
+If the script can't find the frame or can't connect, unplug it, hold **BOOT** while you
+plug it back in, release, and run `tools/flash.sh --full` again.
 
 ## Building and updating
 
     tools/setup.sh          # once: pinned tools into ~/.stravaframe-tools
     tools/build.sh 1.0.0    # build/stravaframe.bin
-    tools/flash.sh          # install over USB (keeps your settings)
+    tools/flash.sh          # update over USB
 
 The scripts run on macOS (Apple Silicon); `setup.sh` and `build.sh` also run on x86-64
 Linux. On Linux, the build also needs pyserial installed for the system `python3`
 (`pip install pyserial==3.5`), because core 2.0.17 runs `esptool.py` with it.
-`flash.sh` is macOS only and writes just the firmware, which is why the first install
-needs one Arduino IDE upload. The Arduino IDE can't build this firmware itself, because
-`build.sh` generates a file it needs.
+`flash.sh` is macOS only. The Arduino IDE can't build this firmware, because `build.sh`
+generates a file it needs.
 
 Publishing a release tagged `vX.Y.Z` builds the firmware and attaches it. After each
 refresh the frame installs a newer release if it is on USB power or the battery is at
