@@ -9,8 +9,8 @@ c++ -std=c++17 -Wall -I"$TOOLS/user/libraries/ArduinoJson/src" -I"$ROOT/firmware
   -o "$ROOT/build/check_saved_totals"
 "$ROOT/build/check_saved_totals"
 for check in check_preview_image check_layouts; do
-  c++ -std=c++17 -O2 -w -DARDUINO=100 -I"$ROOT/tools/preview/stub" -I"$ROOT/tools/preview" -I"$GFX" -I"$ROOT/firmware" \
+  c++ -std=c++17 -O2 -w -pthread -DARDUINO=100 -I"$ROOT/tools/preview/stub" -I"$ROOT/tools/preview" -I"$GFX" -I"$ROOT/firmware" \
     "$ROOT/tests/$check.cpp" "$ROOT"/firmware/{dashboard,dashboard_fonts,draw_helpers}.cpp "$ROOT"/firmware/layout_*.cpp \
     "$GFX/Adafruit_GFX.cpp" -o "$ROOT/build/$check"
-  "$ROOT/build/$check"
+  nice "$ROOT/build/$check"
 done

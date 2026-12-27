@@ -4,9 +4,12 @@
 #include <Fonts/FreeSans9pt7b.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <functional>
+#include <memory>
 #include <set>
+#include <thread>
 
 #include "canvas.h"
 #include "dashboard_fonts.h"
@@ -437,18 +440,34 @@ static bool noticesMistakes() {
 
 int main() {
   if (!noticesMistakes()) return 1;
-  static CheckCanvas canvas;
-  int screens = 0, failed = 0;
-  for (const Case &c : hardCases()) {
-    for (const LayoutInfo &layout : LAYOUTS) {
-      canvas.check(c.data, expectedParts(layout.id), [&] { dashboardDraw(canvas, c.data, layout.id, canvas); });
-      screens++;
-      for (const std::string &problem : canvas.problems) {
-        std::printf("%s, %s: %s\n", layout.id, c.suffix.empty() ? "typical" : c.suffix.c_str(), problem.c_str());
-        failed++;
-      }
+  const std::vector<Case> all = hardCases();
+  const size_t layouts = std::size(LAYOUTS), screens = all.size() * layouts;
+
+  // Each thread draws on its own canvas. The problems are kept per screen to be printed in order.
+  std::vector<std::set<std::string>> problems(screens);
+  std::atomic<size_t> next{0};
+  auto work = [&] {
+    const auto canvas = std::make_unique<CheckCanvas>();
+    for (size_t i; (i = next++) < screens;) {
+      const Case &c = all[i / layouts];
+      const char *layout = LAYOUTS[i % layouts].id;
+      canvas->check(c.data, expectedParts(layout), [&] { dashboardDraw(*canvas, c.data, layout, *canvas); });
+      problems[i] = canvas->problems;
+    }
+  };
+  std::vector<std::thread> threads;
+  // At most 4 threads: all that CI has, without taking over a bigger computer.
+  for (unsigned n = std::clamp(std::thread::hardware_concurrency(), 1u, 4u); n; n--) threads.emplace_back(work);
+  for (std::thread &thread : threads) thread.join();
+
+  int failed = 0;
+  for (size_t i = 0; i < screens; i++) {
+    const std::string &suffix = all[i / layouts].suffix;
+    for (const std::string &problem : problems[i]) {
+      std::printf("%s, %s: %s\n", LAYOUTS[i % layouts].id, suffix.empty() ? "typical" : suffix.c_str(), problem.c_str());
+      failed++;
     }
   }
   if (failed) return 1;
-  std::printf("layout check passed: %d screens\n", screens);
+  std::printf("layout check passed: %zu screens\n", screens);
 }
