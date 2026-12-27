@@ -255,7 +255,7 @@ filter also keeps `total_elevation_gain`, `average_heartrate`, `max_speed`,
   them; they load as unknown, not 0, until the next fetch. An update therefore
   starts with one fetch.
 - Changing sport or period clears the new values along with the old.
-- The redraw check also compares the total the goal uses. A changed setting always
+- The redraw check also compares the goal and the chosen numbers as shown. A changed setting always
   redraws.
 
 ## Settings API

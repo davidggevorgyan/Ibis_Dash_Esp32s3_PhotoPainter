@@ -20,11 +20,16 @@ conflicts, run `tools/preview.sh` again instead of merging it by hand.
 ### What you get
 
 - `DashboardData` in `firmware/dashboard.h`: everything that can be shown.
-- `firmware/draw_helpers.h`: parts, text, shortening with "..." and thick lines.
+- `firmware/stat_logic.h`: the goal and the numbers the user chose, as finished text in their
+  units. `goalView(data)` gives the total, its unit and label, and the progress texts;
+  `shownPeriodStats(data)` and `shownLatestStats(data)` give each number's label, value and unit.
+- `firmware/draw_helpers.h`: parts, text, shortening with "...", thick lines, and
+  `drawStatRow()`, which fits a row of the chosen numbers whatever their length.
 - `firmware/dashboard_logic.h`: number and date formats, the progress bar share and
   target line, and `fitRoute()` to place a route in a box.
 - `firmware/dashboard_fonts.h`: Barlow Condensed. `fontGiant`, `fontJumbo`, `fontHuge`
-  and `fontLarge` have only digits, commas and full stops; `fontDistance` also has spaces and dashes.
+  and `fontLarge` have only digits, commas, dashes and full stops;
+  `fontDistance` and `fontMedium` also have spaces and colons.
 
 ### Rules
 
@@ -36,6 +41,8 @@ conflicts, run `tools/preview.sh` again instead of merging it by hand.
   parts they touch.
 - Inside a part, draw shapes first and never draw over text. Only the part named `title`
   may shorten its text with "...".
+- Don't assume what the numbers are: the goal can be distance, time, activities or climbing, and
+  the user picks the others. Draw them in the order given, as many as you have room for.
 - Draw at least the parts `total` and `status`. Every part must be visible when there is
   data for it, and use only characters its font has. Don't begin a part that has nothing
   to show. Pass text drawn without `drawText()` to `parts.text()`.

@@ -13,6 +13,8 @@ static const int FONT_LARGE_SHIFT = 50;
 extern const GFXfont fontLarge;
 static const int FONT_DISTANCE_SHIFT = 0;
 extern const GFXfont fontDistance;
+static const int FONT_MEDIUM_SHIFT = 0;
+extern const GFXfont fontMedium;
 static const int FONT_VALUE_SHIFT = 0;
 extern const GFXfont fontValue;
 static const int FONT_UNIT_SHIFT = 0;

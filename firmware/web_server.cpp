@@ -18,6 +18,7 @@
 #include "preview_image.h"
 #include "settings_logic.h"
 #include "settings_store.h"
+#include "stat_logic.h"
 #include "web_auth.h"
 #include "web_pages.h"
 #include "wifi_setup.h"
@@ -299,14 +300,15 @@ static void getPreview() {
 
 // The screen as it would be drawn now, optionally with another layout.
 static void getPreviewImage() {
-  const String layout = server.hasArg("layout") ? server.arg("layout") : settingsLoad().layout;
+  const Settings settings = settingsLoad();
+  const String layout = server.hasArg("layout") ? server.arg("layout") : settings.layout;
   if (!validLayout(layout.c_str())) return fail(400, "Unknown layout");
   uint8_t *buffer = static_cast<uint8_t *>(ps_malloc(PreviewImage::SIZE));
   if (!buffer) return fail(503, "Not enough memory for the preview");
 
   const unsigned long started = millis();
   PreviewImage image(buffer);
-  dashboardDraw(image, dashboardData(), layout.c_str());
+  dashboardDraw(image, dashboardData(settings), layout.c_str());
   const unsigned long drawn = millis();
   server.sendHeader("Cache-Control", "no-store");
   server.setContentLength(PreviewImage::SIZE);
@@ -356,6 +358,22 @@ static void postLogout() {
   replyOk();
 }
 
+// "sports" is left out for a stat that every sport has.
+template <size_t N>
+static void addStats(JsonArray list, const StatInfo (&stats)[N]) {
+  for (const StatInfo &stat : stats) {
+    JsonObject entry = list.add<JsonObject>();
+    entry["id"] = stat.id;
+    entry["name"] = stat.name;
+    if (stat.rideName) entry["rideName"] = stat.rideName;
+    if (stat.sports == ALL_SPORTS) continue;
+    JsonArray sports = entry["sports"].to<JsonArray>();
+    for (const char *sport : {"Run", "Ride", "Swim", "Hike", "Walk"}) {
+      if (statApplies(stat, sport)) sports.add(sport);
+    }
+  }
+}
+
 static void getSettings() {
   const Settings s = settingsLoad();
   JsonDocument doc;
@@ -363,7 +381,15 @@ static void getSettings() {
   doc["sport"] = s.sport;
   doc["title"] = s.title;
   doc["latestActivity"] = latestActivityName();
+  doc["goalType"] = s.goalType;
   doc["goal"] = s.goal;
+  doc["goalTime"] = s.goalTime;
+  doc["goalCount"] = s.goalCount;
+  doc["goalElev"] = s.goalElev;
+  doc["periodStats"] = s.periodStats;
+  doc["latestStats"] = s.latestStats;
+  addStats(doc["periodStatNames"].to<JsonArray>(), PERIOD_STATS);
+  addStats(doc["latestStatNames"].to<JsonArray>(), LATEST_STATS);
   doc["units"] = s.units;
   doc["refreshHours"] = s.refreshHours;
   doc["trackPeriod"] = s.trackPeriod;
@@ -402,7 +428,13 @@ static void postSettings() {
   Settings s = saved;
   if (server.hasArg("title")) s.title = server.arg("title");
   if (server.hasArg("sport")) s.sport = server.arg("sport");
+  if (server.hasArg("goalType")) s.goalType = server.arg("goalType");
   if (server.hasArg("goal")) s.goal = server.arg("goal").toFloat();
+  if (server.hasArg("goalTime")) s.goalTime = server.arg("goalTime").toFloat();
+  if (server.hasArg("goalCount")) s.goalCount = server.arg("goalCount").toFloat();
+  if (server.hasArg("goalElev")) s.goalElev = server.arg("goalElev").toFloat();
+  if (server.hasArg("periodStats")) s.periodStats = server.arg("periodStats");
+  if (server.hasArg("latestStats")) s.latestStats = server.arg("latestStats");
   if (server.hasArg("units")) s.units = server.arg("units");
   if (server.hasArg("refreshHours")) s.refreshHours = server.arg("refreshHours").toInt();
   if (server.hasArg("trackPeriod")) s.trackPeriod = server.arg("trackPeriod").toInt();
@@ -422,7 +454,9 @@ static void postSettings() {
   bool changed = credentialsChanged || s.title != saved.title || s.sport != saved.sport ||
                  s.goal != saved.goal || s.refreshHours != saved.refreshHours || s.trackPeriod != saved.trackPeriod ||
                  s.layout != saved.layout || s.units != saved.units ||
-                 s.dateFormat != saved.dateFormat;
+                 s.dateFormat != saved.dateFormat || s.goalType != saved.goalType || s.goalTime != saved.goalTime ||
+                 s.goalCount != saved.goalCount || s.goalElev != saved.goalElev ||
+                 s.periodStats != saved.periodStats || s.latestStats != saved.latestStats;
   if (changed) {
     const String problem = settingsSave(s);
     if (problem.length() > 0) return fail(400, problem);

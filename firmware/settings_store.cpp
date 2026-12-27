@@ -3,6 +3,7 @@
 #include "dashboard_logic.h"
 #include "layout_logic.h"
 #include "settings_logic.h"
+#include "stat_logic.h"
 
 static String merged(const String &saved, const String &incoming) {
   return keepOrReplace(saved.c_str(), incoming.c_str()).c_str();
@@ -11,6 +12,11 @@ static String merged(const String &saved, const String &incoming) {
 // putString returns 0 both on failure and for an empty value.
 static bool put(Preferences &prefs, const char *key, const String &value) {
   return prefs.putString(key, value) == value.length();
+}
+
+static float loadGoal(Preferences &prefs, const char *key, const char *type, float fallback) {
+  const float goal = prefs.getFloat(key, fallback);
+  return validGoal(type, goal) ? goal : fallback;
 }
 
 Settings settingsLoad() {
@@ -24,7 +30,17 @@ Settings settingsLoad() {
   s.refreshToken = prefs.getString("refreshToken", "");
   s.sport        = prefs.getString("sport", "Run");
   s.title        = prefs.getString("title", "");
-  s.goal         = prefs.getFloat("goal", 1000.0);
+  s.goalType     = prefs.getString("goalType", "");
+  if (!validGoalType(s.goalType.c_str())) s.goalType = GOAL_TYPES[0];
+  s.goal         = prefs.getFloat("goal", 1000.0);  // as it is: older firmware allowed less than 1
+  if (!(s.goal > 0 && s.goal <= 100000)) s.goal = 1000.0;
+  s.goalTime     = loadGoal(prefs, "goalTime", "time", 100);
+  s.goalCount    = loadGoal(prefs, "goalCount", "count", 100);
+  s.goalElev     = loadGoal(prefs, "goalElev", "elevation", 10000);
+  s.periodStats  = prefs.getString("periodStats", "");
+  if (parsePeriodStats(s.periodStats.c_str()).empty()) s.periodStats = "count,time";
+  s.latestStats  = prefs.getString("latestStats", "");
+  if (parseLatestStats(s.latestStats.c_str()).empty()) s.latestStats = "distance,pace,duration";
   s.units        = prefs.getString("units", "km");
   s.refreshHours = prefs.getInt("refreshHours", 12);
   s.trackPeriod  = prefs.getInt("trackPeriod", 0);
@@ -36,16 +52,22 @@ Settings settingsLoad() {
 }
 
 String settingsSave(const Settings &incoming) {
+  const Settings saved = settingsLoad();
   if (!validSport(incoming.sport.c_str())) return "Sport must be Run, Ride, Swim, Hike or Walk";
-  if (!validNumbers(incoming.goal, incoming.refreshHours, incoming.trackPeriod)) {
-    return "Goal must be 1-100000, refresh 1-168 hours, period 0-2";
+  if (!validNumbers(incoming.refreshHours, incoming.trackPeriod)) return "Refresh must be 1-168 hours, period 0-2";
+  if (!validGoalType(incoming.goalType.c_str())) return "Unknown goal type";
+  // A goal below 1 from older firmware must not block saving the other settings.
+  if (!validGoal("distance", incoming.goal) && incoming.goal != saved.goal) return "The distance goal must be 1-100000 km";
+  if (!validGoal("time", incoming.goalTime)) return "The time goal must be 1-8784 hours";
+  if (!validGoal("count", incoming.goalCount)) return "The activities goal must be a whole number, 1-10000";
+  if (!validGoal("elevation", incoming.goalElev)) return "The elevation goal must be 1-300000 m";
+  if (parsePeriodStats(incoming.periodStats.c_str()).empty() || parseLatestStats(incoming.latestStats.c_str()).empty()) {
+    return "Choose two different numbers for the period and three for the latest activity";
   }
-
   if (!validLayout(incoming.layout.c_str())) return "Unknown layout";
   if (!validUnits(incoming.units.c_str())) return "Units must be km or mi";
   if (!validDateFormat(incoming.dateFormat.c_str())) return "Unknown date format";
 
-  Settings saved = settingsLoad();
   Preferences prefs;
   if (!prefs.begin("config", false)) return "Could not open settings storage";
   bool ok = put(prefs, "ssid", incoming.ssid);
@@ -55,7 +77,13 @@ String settingsSave(const Settings &incoming) {
   ok &= put(prefs, "refreshToken", merged(saved.refreshToken, incoming.refreshToken));
   ok &= put(prefs, "sport", incoming.sport);
   ok &= put(prefs, "title", incoming.title);
+  ok &= put(prefs, "goalType", incoming.goalType);
   ok &= prefs.putFloat("goal", incoming.goal) > 0;
+  ok &= prefs.putFloat("goalTime", incoming.goalTime) > 0;
+  ok &= prefs.putFloat("goalCount", incoming.goalCount) > 0;
+  ok &= prefs.putFloat("goalElev", incoming.goalElev) > 0;
+  ok &= put(prefs, "periodStats", incoming.periodStats);
+  ok &= put(prefs, "latestStats", incoming.latestStats);
   ok &= put(prefs, "units", incoming.units);
   ok &= prefs.putInt("refreshHours", incoming.refreshHours) > 0;
   ok &= prefs.putInt("trackPeriod", incoming.trackPeriod) > 0;

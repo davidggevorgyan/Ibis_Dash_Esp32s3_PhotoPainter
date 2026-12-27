@@ -1,4 +1,4 @@
-// The original screen: red header bar, progress bar, three columns and the latest activity.
+// The original screen: red header bar, progress bar, the chosen numbers and the latest activity.
 #include <GxEPD2.h>
 
 #include "draw_helpers.h"
@@ -83,11 +83,7 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data, Parts &parts) {
   const GFXfont &value = FreeSans12pt7b;
   const GFXfont &small = FreeSansBold9pt7b;
 
-  // Progress bar stops at 100%. Past the goal it stands for the distance done instead.
-  float pct = (data.goal > 0) ? (data.distance / data.goal) : 0;
-  if (pct < 0) pct = 0;
-  bool goalExceeded = overGoal(data.distance, data.goal);
-  float displayPct = progressDone(data.distance, data.goal);
+  const GoalView goal = goalView(data);
 
   gfx.setTextWrap(false);
   gfx.fillScreen(GxEPD_WHITE);
@@ -112,135 +108,87 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data, Parts &parts) {
   parts.begin({"title", margin - 4, 8, W - 2 * margin + 8, 54});
   print(gfx, FreeSansBold24pt7b, GxEPD_WHITE, (W - headerWidth) / 2, 48, header);
 
-  // ===== DISTANCE SECTION =====
-  int distLabelY = topAnchor;
-  parts.begin({"total", margin + innerPad, distLabelY - 30, W - 2 * (margin + innerPad), 74});
-  print(gfx, heading, accent, margin + innerPad, distLabelY, "DISTANCE");
+  // ===== GOAL SECTION =====
+  const int left = margin + innerPad;
+  const int barW = W - 2 * left;
+  int totalLabelY = topAnchor;
+  parts.begin({"total", left, totalLabelY - 30, barW, 74});
+  print(gfx, heading, accent, left, totalLabelY, goal.label.c_str());
 
-  int distValueY = distLabelY + labelToValue;
-  char text[64];
-  snprintf(text, sizeof(text), "%.1f %s / %d %s", data.distance, data.unit(), (int)data.goal, data.unit());
-  print(gfx, value, GxEPD_BLACK, margin + innerPad, distValueY, text);
+  int totalValueY = totalLabelY + labelToValue;
+  const std::string total = goal.total + " " + goal.unit + (goal.goal.empty() ? "" : " / " + goal.goal);
+  print(gfx, value, GxEPD_BLACK, left, totalValueY, total.c_str());
 
-  int barX = margin + innerPad;
-  int barY = distValueY + barGapAbove;
-  int barW = (W - 2 * margin) - 2 * innerPad;
+  int barY = totalValueY + barGapAbove;
+  int doneTextY = barY + barH + barGapBelow;
+  if (!goal.done.empty()) {
+    parts.begin({"progress", left, barY - 6, barW, barH + 34});
+    gfx.drawRect(left, barY, barW, barH, GxEPD_BLACK);
+    gfx.drawRect(left + 1, barY + 1, barW - 2, barH - 2, GxEPD_BLACK);
 
-  parts.begin({"progress", barX, barY - 6, barW, barH + 34});
-  gfx.drawRect(barX, barY, barW, barH, GxEPD_BLACK);
-  gfx.drawRect(barX + 1, barY + 1, barW - 2, barH - 2, GxEPD_BLACK);
+    // Stops at 100%. Past the goal the bar stands for the total instead.
+    int fillW = (int)((barW - 4) * goal.share);
+    if (fillW > 0) gfx.fillRect(left + 2, barY + 2, fillW, barH - 4, GxEPD_GREEN);
 
-  int fillW = (int)((barW - 4) * displayPct);
-  if (fillW > 0) gfx.fillRect(barX + 2, barY + 2, fillW, barH - 4, GxEPD_GREEN);
+    // The black line is the goal once passed, before that where the fill should reach today.
+    const int tickX = left + 2 + (int)((barW - 4) * goal.tick);
+    if (goal.over) gfx.fillRect(tickX, barY + 2, left + barW - 2 - tickX, barH - 4, GxEPD_BLUE);
+    if (goal.tick >= 0) gfx.fillRect(tickX - 1, barY - 5, 3, barH + 10, GxEPD_BLACK);
 
-  // The black line is the goal once passed, before that where the fill should reach today.
-  const float tick = progressTick(data.distance, data.goal, data.target);
-  if (goalExceeded) {
-    const int goalX = barX + 2 + (int)((barW - 4) * tick);
-    gfx.fillRect(goalX, barY + 2, barX + barW - 2 - goalX, barH - 4, GxEPD_BLUE);
+    const int x = drawText(gfx, small, left, doneTextY, goal.percent + " of goal", GxEPD_BLACK);
+    drawText(gfx, small, x + 16, doneTextY, goal.rest, GxEPD_BLACK);
   }
-  if (tick >= 0) {
-    const int targetX = barX + 2 + (int)((barW - 4) * tick);
-    gfx.fillRect(targetX - 1, barY - 5, 3, barH + 10, GxEPD_BLACK);
-  }
 
-  int pctTextY = barY + barH + barGapBelow;
-  if (goalExceeded) {
-    snprintf(text, sizeof(text), "+%.1f%% above goal  +%.1f %s above goal", (pct - 1.0f) * 100.0f,
-             data.distance - data.goal, data.unit());
-  } else {
-    float toGo = data.goal - data.distance;
-    if (toGo < 0) toGo = 0;
-    snprintf(text, sizeof(text), "%.1f%% of goal  %.1f %s to go", displayPct * 100.0f, toGo, data.unit());
-  }
-  print(gfx, small, GxEPD_BLACK, barX, pctTextY, text);
-
-  // ===== RUNS / TIME / LAST ROUTE =====
-  int runsLabelY = pctTextY + sectionGap;
-  int runsValueY = runsLabelY + labelToValue;
+  // ===== PERIOD STATS / LAST ROUTE =====
+  int periodLabelY = doneTextY + sectionGap;
+  int periodValueY = periodLabelY + labelToValue;
 
   int colGap = 14;
   int colW = (W - 2 * margin - 2 * colGap) / 3;
-  int x1 = margin;
-  int x2 = margin + colW + colGap;
-  int x3 = margin + 2 * (colW + colGap);
+  int routeX = margin + 2 * (colW + colGap);
 
-  std::string activities = activitiesLabel(data.sport);
-  parts.begin({"period1", x1 + innerPad, runsLabelY - 30, colW - innerPad, 74});
-  print(gfx, heading, accent, x1 + innerPad, runsLabelY, activities.c_str());
-  print(gfx, value, GxEPD_BLACK, x1 + innerPad, runsValueY, std::to_string(data.count).c_str());
+  static const char *const periodNames[] = {"period1", "period2"};
+  const std::vector<Stat> period = shownPeriodStats(data);
+  for (int i = 0; i < PERIOD_SLOTS; i++) {
+    const int x = left + i * (colW + colGap);
+    const int width = colW - innerPad + 8;
+    const GFXfont &labelFont = fittingFont({&heading, &FreeSansBold12pt7b}, period[i].label, width);
+    parts.begin({periodNames[i], x, periodLabelY - 30, width, 74});
+    print(gfx, labelFont, accent, x, periodLabelY, period[i].label.c_str());
+    drawValue(gfx, {{&value, &value, 7}}, x, periodValueY, width, period[i].value, period[i].unit, GxEPD_BLACK);
+  }
 
-  int timeLabelWidth = textWidth(gfx, heading, "TIME");
-  parts.begin({"period2", x2, runsLabelY - 30, colW, 74});
-  print(gfx, heading, accent, x2 + (colW - timeLabelWidth) / 2, runsLabelY, "TIME");
-
-  int hours = (int)data.hours;
-  int minutes = (int)((data.hours - hours) * 60);
-  snprintf(text, sizeof(text), "%dh %dm", hours, minutes);
-  int timeWidth = textWidth(gfx, value, text);
-  print(gfx, value, GxEPD_BLACK, x2 + (colW - timeWidth) / 2, runsValueY, text);
-
-  int routeTopY = runsLabelY - 32;
+  int routeTopY = periodLabelY - 32;
   int routeH = H - routeTopY - 30;
-  parts.begin({"route", x3 + 2, routeTopY, colW - 2, routeH});
-  print(gfx, heading, accent, x3 + innerPad, runsLabelY, "LAST ROUTE");
+  parts.begin({"route", routeX + 2, routeTopY, colW - 2, routeH});
+  print(gfx, heading, accent, routeX + innerPad, periodLabelY, "LAST ROUTE");
   const int titleAreaHeight = 45;
-  drawRoute(gfx, data.route, x3, routeTopY + titleAreaHeight, colW, routeH - titleAreaHeight);
+  drawRoute(gfx, data.route, routeX, routeTopY + titleAreaHeight, colW, routeH - titleAreaHeight);
 
   // ===== LATEST ACTIVITY PANEL =====
-  int latestLabelY = runsValueY + sectionGap;
+  int latestLabelY = periodValueY + sectionGap;
   int latestW = colW * 2 + colGap;
 
   std::string latest = "LATEST " + (knownSport(data.sport) ? upperCase(data.sport) : data.sport);
-  parts.begin({"heading", margin + innerPad, latestLabelY - 30, latestW - innerPad, 40});
-  print(gfx, heading, accent, margin + innerPad, latestLabelY, latest.c_str());
+  parts.begin({"heading", left, latestLabelY - 30, latestW - innerPad, 40});
+  print(gfx, heading, accent, left, latestLabelY, latest.c_str());
 
-  int dateNameY = latestLabelY + labelToValue;
+  int dateY = latestLabelY + labelToValue;
   const std::string &date = data.date.empty() ? data.note : data.date;
-  parts.begin({"date", margin + innerPad, dateNameY - 22, latestW - innerPad, 30});
-  print(gfx, value, GxEPD_BLACK, margin + innerPad, dateNameY, date.c_str());
+  parts.begin({"date", left, dateY - 22, latestW - innerPad, 30});
+  print(gfx, value, GxEPD_BLACK, left, dateY, date.c_str());
 
-  int colHeaderY = dateNameY + headerGapSmall;
-  int col1X = margin + innerPad;
-  int col2X = margin + innerPad + (latestW - 2 * innerPad) / 3;
-  int col3X = margin + innerPad + 2 * (latestW - 2 * innerPad) / 3;
-
-  const bool ride = data.sport == "Ride";
-  std::string latestDistance = "--", latestSpeed = "--", latestTime = "--";
-  if (data.lastDistance > 0) {
-    snprintf(text, sizeof(text), "%.2f %s", data.lastDistance, data.unit());
-    latestDistance = text;
-
-    if (ride) {
-      if (data.lastSpeed > 0.1f) {
-        snprintf(text, sizeof(text), "%.1f %s", data.lastSpeed, data.speedUnit());
-        latestSpeed = text;
-      }
-    } else if (data.lastDistance > 0.01) {
-      int pace = (int)(data.lastSeconds / data.lastDistance);
-      snprintf(text, sizeof(text), "%d:%02d /%s", pace / 60, pace % 60, data.unit());
-      latestSpeed = text;
-    }
-
-    int totalMin = data.lastSeconds / 60;
-    if (totalMin >= 60) {
-      snprintf(text, sizeof(text), "%dh %02dm", totalMin / 60, totalMin % 60);
-    } else {
-      snprintf(text, sizeof(text), "%dm %02ds", totalMin, data.lastSeconds % 60);
-    }
-    latestTime = text;
+  static const char *const latestNames[] = {"latest1", "latest2", "latest3"};
+  const std::vector<Stat> stats = shownLatestStats(data);
+  int statLabelY = dateY + headerGapSmall;
+  const int step = (latestW - 2 * innerPad) / LATEST_SLOTS;
+  for (int i = 0; i < LATEST_SLOTS; i++) {
+    const int x = left + i * step;
+    parts.begin({latestNames[i], x, statLabelY - 16, step - 8, headerGapSmall + 24});
+    print(gfx, small, GxEPD_BLACK, x, statLabelY, stats[i].label.c_str());
+    drawValue(gfx, {{&value, &value, 7}}, x, statLabelY + headerGapSmall, step - 8, stats[i].value, stats[i].unit,
+              GxEPD_BLACK);
   }
-
-  const int valY = colHeaderY + headerGapSmall;
-  const int colWidth = col2X - col1X - 8;
-  auto column = [&](const char *name, int x, const char *label, const std::string &columnValue) {
-    parts.begin({name, x, colHeaderY - 16, colWidth, headerGapSmall + 24});
-    print(gfx, small, GxEPD_BLACK, x, colHeaderY, label);
-    print(gfx, value, GxEPD_BLACK, x, valY, columnValue.c_str());
-  };
-  column("latest1", col1X, "Distance", latestDistance);
-  column("latest2", col2X, ride ? "Avg Speed" : "Pace", latestSpeed);
-  column("latest3", col3X, "Time", latestTime);
 
   // ===== STATUS INDICATOR =====
   // Low battery and fully charged are coloured and bold.

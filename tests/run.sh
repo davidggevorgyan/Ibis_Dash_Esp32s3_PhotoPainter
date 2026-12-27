@@ -10,4 +10,8 @@ c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_strava_paging.cpp -o build/te
 build/test_strava_paging
 c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_dashboard_logic.cpp -o build/test_dashboard_logic
 build/test_dashboard_logic
+c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_stat_logic.cpp -o build/test_stat_logic
+build/test_stat_logic
+c++ -std=c++17 -Wall -Werror -Itests/fake -Ifirmware tests/test_settings_store.cpp firmware/settings_store.cpp -o build/test_settings_store
+build/test_settings_store
 python3 -m unittest discover -s tests -p 'test_*.py'

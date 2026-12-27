@@ -4,20 +4,16 @@
 #include <string>
 #include <vector>
 
-#include "dashboard_logic.h"
 #include "draw_helpers.h"
+#include "stat_logic.h"
 
-// Everything a layout can show. Distances come with their unit, see Distances.
-struct DashboardData : Distances {
+// Everything a layout can show. goalView(), shownPeriodStats() and shownLatestStats() give the
+// goal and the numbers the user chose, ready to draw.
+struct DashboardData : Numbers {
   std::string title;  // the header
-  std::string sport;  // Strava type: Run, Ride, Swim, Hike or Walk
-  float target = -1;  // share of the goal due by today; -1 = clock unknown
-  float hours = 0;
-  int count = 0;
 
   std::string date;  // of the latest activity, ready to draw, see formatDate()
   std::string note;  // shown instead of the date when there is none
-  int lastSeconds = 0;
   std::vector<Point> route;
 
   std::string status;

@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include "settings_store.h"
 
 void webStart();   // STA must be connected, or the hotspot running
 void webLoop();
@@ -14,7 +15,7 @@ void webSetWifiResult(bool ok);
 struct DashboardData;
 
 // Provided by the sketch.
-DashboardData dashboardData();  // what the screen would show now
+DashboardData dashboardData(const Settings &settings);  // what the screen would show now with these
 void applySavedSettings(bool credentialsChanged);
 bool updatePowerOk();  // on USB power, or the battery is full enough to install firmware
 String latestActivityName();  // as the header would show it, or ""

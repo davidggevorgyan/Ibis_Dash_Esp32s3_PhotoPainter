@@ -20,12 +20,13 @@ void {draw}(Adafruit_GFX &gfx, const DashboardData &data, Parts &parts) {{
   gfx.fillScreen(GxEPD_WHITE);
   parts.begin({{"title", 32, 22, 736, 26}});
   drawText(gfx, fontLabel, 32, 40, fittedText(fontLabel, upperCase(data.title), 736, 3), GxEPD_BLACK, 3);
+  const GoalView goal = goalView(data);
   parts.begin({{"total", 24, 80, 752, 250}});
-  drawText(gfx, fontHuge, 28, 260 - FONT_HUGE_SHIFT, formatTotal(data.distance), GxEPD_BLACK);
-  drawText(gfx, fontUnit, 32, 320, data.unitWord(), GxEPD_BLACK, 10);
+  drawText(gfx, fontHuge, 28, 260 - FONT_HUGE_SHIFT, goal.total, GxEPD_BLACK);
+  drawText(gfx, fontUnit, 32, 320, goal.unit, GxEPD_BLACK, 10);
   if (data.goal > 0) {{
     parts.begin({{"progress", 32, 356, 736, 34}});
-    drawText(gfx, fontText, 32, 380, goalText(data.distance, data.goal, data.unit()).done, GxEPD_BLACK);
+    drawText(gfx, fontText, 32, 380, goal.done, GxEPD_BLACK);
   }}
   if (!data.status.empty()) {{
     parts.begin({{"status", 32, 442, 736, 26}});

@@ -82,9 +82,14 @@ inline bool validSport(const std::string &s) {
 
 inline bool validUnits(const std::string &units) { return units == "km" || units == "mi"; }
 
-// goal is always in kilometres, whatever the units.
-inline bool validNumbers(float goal, int refreshHours, int trackPeriod) {
-  return goal > 0 && goal <= 100000 && refreshHours >= 1 && refreshHours <= 168 && trackPeriod >= 0 && trackPeriod <= 2;
+// In kilometres, hours, activities or metres climbed, whatever the units on the screen.
+inline bool validGoal(const std::string &type, float goal) {
+  const float most = type == "time" ? 8784 : type == "count" ? 10000 : type == "elevation" ? 300000 : 100000;
+  return goal >= 1 && goal <= most && (type != "count" || goal == (int)goal);
+}
+
+inline bool validNumbers(int refreshHours, int trackPeriod) {
+  return refreshHours >= 1 && refreshHours <= 168 && trackPeriod >= 0 && trackPeriod <= 2;
 }
 
 static const size_t MAX_REQUEST_HEAD = 4096;

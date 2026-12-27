@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include "settings_logic.h"
 
@@ -45,11 +46,15 @@ int main() {
 
   assert(validSport("Run") && validSport("Walk") && !validSport("run"));
   assert(validUnits("km") && validUnits("mi") && !validUnits("") && !validUnits("miles"));
-  assert(validNumbers(1000, 12, 0));
-  assert(!validNumbers(0, 12, 0));
-  assert(!validNumbers(1000, 0, 0));
-  assert(!validNumbers(1000, 169, 0));
-  assert(!validNumbers(1000, 12, 3));
+  assert(validNumbers(12, 0));
+  assert(!validNumbers(0, 0));
+  assert(!validNumbers(169, 0));
+  assert(!validNumbers(12, 3));
+  assert(validGoal("distance", 100000) && !validGoal("distance", 100001));
+  assert(validGoal("time", 210.5f) && !validGoal("time", 8785));
+  assert(validGoal("count", 225) && !validGoal("count", 225.5f) && !validGoal("count", 10001));
+  assert(validGoal("elevation", 984252 * 0.3048f) && !validGoal("elevation", 300100));
+  assert(!validGoal("time", 0) && !validGoal("time", NAN));
 
   auto state = [](const std::string &r) { return requestState(r.data(), r.size()); };
   assert(state("GET / HTTP/1.1\r\nHost: stravaframe.local\r\n\r\n") == REQUEST_READY);

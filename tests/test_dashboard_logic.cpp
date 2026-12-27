@@ -11,19 +11,8 @@ int main() {
   assert(formatTotal(2099.6f) == "2,099");  // never rounds up to a goal not reached
   assert(formatTotal(12345.0f) == "12,345");
 
-  GoalText goal = goalText(2100, 2400);
-  assert(goal.done == "87.5% of 2,400 km" && goal.rest == "300 km to go");
-  goal = goalText(2520, 2400);
-  assert(goal.done == "105.0% of 2,400 km" && goal.rest == "120 km over");
-  assert(goalText(2399.5f, 2400).rest == "0.5 km to go");
-  assert(goalText(100, 0).done.empty());
-
-  assert(formatHours(182.0f + 40.0f / 60) == "182:40");
   assert(formatDuration(2495) == "41:35");
   assert(formatDuration(3755) == "1:02:35");
-  assert(formatPace(2495, 8.09f) == "5:08");
-  assert(formatPace(100, 0) == "--");
-
   assert(formatDate("2026-12-24", "dmy") == "THU 24 DEC");
   assert(formatDate("2026-12-24", "mdy") == "THU DEC 24");
   assert(formatDate("2026-12-24", "dmyn") == "24/12/2026");
@@ -55,12 +44,15 @@ int main() {
   assert(dashboardTitle("", "", 2, 2026, 12, 52) == "WEEK 52 OF 2026");
   assert(dashboardTitle("", "", 0, 0, 0, 0) == "STRAVA STATS");  // no clock yet
 
-  assert(targetShare(0, 2026, 12, 31, 364, 4) == 1.0f);
-  assert(targetShare(0, 2028, 12, 30, 364, 6) < 1.0f);  // leap year
-  assert(targetShare(1, 2028, 2, 29, 59, 2) == 1.0f);
-  assert(targetShare(1, 2026, 4, 15, 104, 3) == 0.5f);
-  assert(targetShare(2, 2026, 12, 21, 354, 1) == 1 / 7.0f);  // Monday
-  assert(targetShare(2, 2026, 12, 27, 360, 0) == 1.0f);      // Sunday
+  assert(periodDay(0, 2026, 12, 31, 364, 4).share() == 1.0f);
+  assert(periodDay(0, 2028, 12, 30, 364, 6).share() < 1.0f);  // leap year
+  assert(periodDay(1, 2028, 2, 29, 59, 2).share() == 1.0f);
+  assert(periodDay(1, 2026, 4, 15, 104, 3).share() == 0.5f);
+  assert(periodDay(2, 2026, 12, 21, 354, 1).share() == 1 / 7.0f);  // Monday
+  assert(periodDay(2, 2026, 12, 27, 360, 0).share() == 1.0f);      // Sunday
+  assert(periodDay(0, 2026, 12, 24, 357, 4).left() == 8);          // counting today
+  assert(periodDay(1, 2028, 2, 1, 31, 2).left() == 29);
+  assert(periodDay(2, 2026, 12, 27, 360, 0).left() == 1);
 
   assert(overGoal(2520, 2400));
   assert(!overGoal(2400, 2400) && !overGoal(2399, 2400) && !overGoal(10, 0));
@@ -77,36 +69,11 @@ int main() {
 
   assert(activitiesLabel("Run") == "RUNS" && activitiesLabel("Yoga") == "ACTIVITIES");
   assert(progressDone(1200, 2400) == 0.5f && progressDone(3000, 2400) == 1.0f && progressDone(10, 0) == 0.0f);
-  assert(progressTick(100, 200, 0.75f) == 0.75f);
-  assert(progressTick(400, 200, 0.75f) == 0.5f);  // past the goal the line marks the goal
-  assert(progressTick(100, 200, -1) < 0 && progressTick(100, 0, 0.5f) < 0);
 
   std::vector<Pixel> pixels = fitRoute({{0, 0}, {0, 0.001f}, {0.001f, 0.001f}}, 10, 20, 100, 100);
   assert(pixels.size() == 3);
   assert(pixels[0].x == 10 && pixels[0].y == 120 && pixels[2].x == 110 && pixels[2].y == 20);
   assert(fitRoute({{0, 0}}, 0, 0, 10, 10).empty());
-
-  Distances metric;
-  metric.distance = 1609.344f;
-  metric.goal = 1000 * 1.609344f;
-  metric.lastDistance = 8.04672f;
-  metric.lastSpeed = 32.18688f;
-  assert(std::string(metric.unit()) == "km" && std::string(metric.unitWord()) == "KILOMETRES");
-  assert(std::string(metric.speedUnit()) == "km/h");
-
-  Distances imperial = metric;
-  imperial.useMiles();
-  assert(std::string(imperial.unit()) == "mi" && std::string(imperial.unitWord()) == "MILES");
-  assert(std::string(imperial.speedUnit()) == "mph");
-  assert(formatTotal(imperial.distance) == "1,000");
-  assert(imperial.goal == 1000.0f);  // no 999.999 left over from the stored kilometres
-  assert(formatTotal(imperial.lastDistance) == "5.0");
-  assert(std::fabs(imperial.lastSpeed - 20.0f) < 0.001f);
-  assert(formatPace(2400, imperial.lastDistance) == "8:00");  // per mile
-
-  goal = goalText(500, 1000, "mi");
-  assert(goal.done == "50.0% of 1,000 mi" && goal.rest == "500 mi to go");
-  assert(goalText(999.5f, 1000, "mi").rest == "0.5 mi to go");
 
   std::puts("dashboard logic tests passed");
 }

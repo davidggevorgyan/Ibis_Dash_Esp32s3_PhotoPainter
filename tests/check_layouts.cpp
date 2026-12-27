@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <functional>
 #include <set>
 
 #include "canvas.h"
@@ -19,8 +20,7 @@ static const int MIN_SPACING = -2, MAX_SPACING = 20;  // between the letters of 
 static bool hasData(const std::string &part, const DashboardData &data) {
   if (part == "status") return !data.status.empty();
   if (part == "progress") return data.goal > 0;
-  if (part == "route") return data.route.size() > 1 && data.lastDistance > 0;
-  if (part == "latest1" || part == "latest2" || part == "latest3") return data.lastDistance > 0;
+  if (part == "route") return data.route.size() > 1;
   return true;
 }
 
@@ -178,6 +178,104 @@ static std::string widestDate(const char *format, const GFXfont &font) {
   return widest;
 }
 
+// The largest numbers that are still shown, whatever the units.
+static void setLongest(DashboardData &data) {
+  const float km = data.miles ? KM_PER_MILE : 1, metre = data.miles ? METRES_PER_FOOT : 1;
+  data.goal = data.goalType == "time" ? 8784 : data.goalType == "count" ? 10000 : data.goalType == "elevation" ? 300000 : 100000;
+  data.totals = {88888 * km, 8784, 888888 * metre, 888888, 8888};
+  data.latest = {888.8f * km, 99 * 3600 + 59 * 60 + 59, 88.8f * km, 188.8f * km, 88888 * metre, 250, 2488, 2488, 2488, 250, true};
+}
+
+// Every stat in every place, for all sports, units and goals, with all kinds of numbers.
+static void addStatCases(const std::function<void(const std::string &, const DashboardData &)> &add) {
+  using Change = std::function<void(DashboardData &)>;
+  const std::pair<const char *, Change> kinds[] = {
+      {"typical", [](DashboardData &) {}},
+      {"longest", setLongest},
+      {"unknown", [](DashboardData &data) {
+         data.totals.elevation = data.totals.work = UNKNOWN;
+         data.latest = Latest();
+         data.daysLeft = 0;
+         data.target = -1;
+       }},
+      {"zero", [](DashboardData &data) {
+         data.totals = Totals();
+         data.latest.elevation = data.latest.power = data.latest.maxSpeed = data.latest.cadence = 0;
+       }},
+      // The longest paces: 59:59 per kilometre and 9:59 per 100 metres.
+      {"slow", [](DashboardData &data) {
+         const bool swim = data.sport == "Swim";
+         const float km = data.miles ? (swim ? METRES_PER_YARD : KM_PER_MILE) : 1;
+         data.totals.distance = 88 * km;
+         data.totals.hours = 88 * (swim ? 5999 : 3599) / 3600.0f;
+         data.latest.distance = km;
+         data.latest.seconds = swim ? 5999 : 3599;
+       }},
+      {"estimated power", [](DashboardData &data) {
+         data.latest.power = 2488;
+         data.latest.powerMeter = false;
+       }},
+      // No kilometres done, so what is needed per week is as long as it gets.
+      {"last week", [](DashboardData &data) {
+         setLongest(data);
+         data.totals = Totals();
+         data.daysLeft = 1;
+       }},
+  };
+  auto rotations = [](const auto &known, int slots, const std::string &sport, const std::string &excluded) {
+    std::vector<std::string> usable;
+    for (const StatInfo &stat : known) {
+      if (statApplies(stat, sport) && excluded != stat.id) usable.push_back(stat.id);
+    }
+    // Pairs of every two stats beside each other, in both orders.
+    std::vector<std::vector<std::string>> sets;
+    for (size_t step = 1; step < usable.size(); step++) {
+      for (size_t i = 0; i < usable.size(); i++) {
+        std::vector<std::string> ids;
+        for (size_t at = i; (int)ids.size() < slots; at = (at + step) % usable.size()) {
+          while (std::find(ids.begin(), ids.end(), usable[at]) != ids.end()) at = (at + 1) % usable.size();
+          ids.push_back(usable[at]);
+        }
+        sets.push_back(ids);
+      }
+    }
+    return sets;
+  };
+  for (const char *sport : {"Run", "Ride", "Swim", "Hike", "Walk"}) {
+    for (const char *goalType : GOAL_TYPES) {
+      if (goalTypeFor(goalType, sport) != goalType) continue;
+      const auto period = rotations(PERIOD_STATS, PERIOD_SLOTS, sport, goalType);
+      const auto latest = rotations(LATEST_STATS, LATEST_SLOTS, sport, "");
+      for (bool miles : {false, true}) {
+        for (const auto &kind : kinds) {
+          // Hikes and walks have the same numbers as runs, so a few are enough.
+          const bool likeRun = !strcmp(sport, "Hike") || !strcmp(sport, "Walk");
+          for (size_t i = 0; i < (likeRun ? 8 : std::max(period.size(), latest.size())); i++) {
+            DashboardData data = typical();
+            data.sport = sport;
+            data.goalType = goalType;
+            data.miles = miles;
+            data.latest.power = 184;
+            data.latest.weightedPower = 201;
+            data.latest.maxPower = 1050;
+            data.latest.powerMeter = true;
+            data.periodStats = period[i % period.size()];
+            data.latestStats = latest[i % latest.size()];
+            if (i % 2) data.route.clear();
+            kind.second(data);
+            std::string name = std::string(kind.first) + " " + sport + " " + goalType + (miles ? " mi" : " km") +
+                               (i % 2 ? " no route" : " route");
+            for (const auto &ids : {data.periodStats, data.latestStats}) {
+              for (const std::string &id : ids) name += " " + id;
+            }
+            add(name, data);
+          }
+        }
+      }
+    }
+  }
+}
+
 static std::vector<Case> hardCases() {
   std::vector<Case> all = cases();
   auto add = [&](const std::string &name, const DashboardData &data) { all.push_back({name, data}); };
@@ -194,38 +292,31 @@ static std::vector<Case> hardCases() {
           data.sport = sport;
           data.status = "Updated: " + date;
           data.title = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";
-          data.distance = 88888;
-          data.goal = 100000;
-          data.hours = 8784;
-          data.count = 9999;
+          data.miles = miles;
           data.date = date;
-          data.lastDistance = 999.9f;
-          data.lastSeconds = 99 * 3600 + 59 * 60 + 59;
-          data.lastSpeed = 99.9f;
+          setLongest(data);
           if (!route) data.route.clear();
-          if (miles) data.useMiles();
           add(std::string("longest ") + sport + (miles ? " mi" : " km") + (route ? " route" : " no route") + " " + date, data);
         }
       }
     }
   }
-  for (const char *sport : {"Run", "Swim", "Hike", "Walk"}) {
-    for (bool miles : {false, true}) {
-      for (bool route : {true, false}) {
-        DashboardData data = typical();
-        data.sport = sport;
-        data.lastDistance = 1;
-        data.lastSeconds = 2 * 3600 - 1;
-        if (!route) data.route.clear();
-        if (miles) data.useMiles();
-        add(std::string("slow ") + sport + (miles ? " mi" : " km") + (route ? " route" : " no route"), data);
-      }
+  addStatCases(add);
+  for (const char *note : {"No activities yet", "Strava not connected", "Strava error"}) {
+    for (const char *sport : {"Run", "Swim"}) {
+      DashboardData data = typical();
+      data.sport = sport;
+      data.date = "";
+      data.note = note;
+      data.latest = Latest();
+      data.route.clear();
+      add(std::string("note ") + note, data);
     }
   }
   for (float share : {0.0f, 0.001f, 0.5f, 0.9999f, 1.0f, 1.001f, 5.0f, 40.0f}) {
     for (float target : {-1.0f, 0.003f, 1.0f}) {
       DashboardData data = typical();
-      data.distance = data.goal * share;
+      data.totals.distance = data.goal * share;
       data.target = target;
       add("share " + std::to_string(share) + " target " + std::to_string(target), data);
     }
@@ -237,9 +328,6 @@ static std::vector<Case> hardCases() {
     data.statusColor = data.lowBattery ? GxEPD_RED : strstr(status, "Charged") ? GxEPD_GREEN : GxEPD_BLACK;
     add(std::string("status ") + status, data);
   }
-  DashboardData noDistance = typical();
-  noDistance.lastDistance = 0;
-  add("no distance", noDistance);
   DashboardData noGoal = typical();
   noGoal.goal = 0;
   add("no goal", noGoal);

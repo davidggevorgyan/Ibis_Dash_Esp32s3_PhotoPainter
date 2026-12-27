@@ -3,12 +3,19 @@
 
 struct Settings {
   String ssid, wifiPassword, clientId, clientSecret, refreshToken, sport, title;
-  float goal;    // kilometres
+  String goalType;  // id from stat_logic.h
+  // Each goal type keeps its own goal.
+  float goal;       // kilometres
+  float goalTime;   // hours
+  float goalCount;  // activities
+  float goalElev;   // metres climbed
+  String periodStats;  // ids from stat_logic.h, like "count,time"
+  String latestStats;
   String units;  // "km" or "mi", for what is shown
   int refreshHours;
   int trackPeriod;
-  String layout;      // id from layout_logic.h
-  String dateFormat;  // id from dashboard_logic.h
+  String layout;         // id from layout_logic.h
+  String dateFormat;     // id from dashboard_logic.h
 };
 
 Settings settingsLoad();

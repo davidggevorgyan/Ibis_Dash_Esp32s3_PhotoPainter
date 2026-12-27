@@ -85,6 +85,7 @@ USBCDC USBSerial;
 
 #include "ota_update.h"
 #include "settings_logic.h"
+#include "totals_json.h"
 #include "settings_store.h"
 #include "strava_paging.h"
 #include "dashboard.h"
@@ -178,9 +179,7 @@ RTC_DATA_ATTR time_t lastNtpSyncEpoch = 0;  // Track when we last synced NTP
 RTC_DATA_ATTR int dashYear = 0;
 RTC_DATA_ATTR int dashMonth = 0;
 RTC_DATA_ATTR int dashWeek = 0;
-RTC_DATA_ATTR float kmDone = 0;
-RTC_DATA_ATTR float timeHours = 0;
-RTC_DATA_ATTR int activitiesCount = 0;
+RTC_DATA_ATTR Totals totals;
 RTC_DATA_ATTR char totalsKey[64] = {0};  // period, start date and sport the totals belong to
 RTC_DATA_ATTR int rapidBootCount = 0;
 
@@ -194,6 +193,7 @@ RTC_DATA_ATTR time_t tokenExpiresAt = 0;
 // Stored in RTC so they survive deep sleep.
 RTC_DATA_ATTR float  lastDrawnKmDone         = -1.0;  // -1 = never drawn
 RTC_DATA_ATTR int    lastDrawnActivitiesCount = -1;
+RTC_DATA_ATTR size_t lastDrawnNumbers         = 0;   // hash of the goal and the chosen stats as shown
 RTC_DATA_ATTR long   lastDrawnDay             = -1;  // days since 1970; the target line moves daily
 RTC_DATA_ATTR size_t lastDrawnTitle           = 0;   // hash; a renamed activity changes the header
 
@@ -239,21 +239,15 @@ String CLIENT_SECRET = "";
 String REFRESH_TOKEN = "";
 String SPORT_TYPE = "Run";
 String CUSTOM_TITLE = "";        // Header text; blank = the latest activity's name
-float YEARLY_GOAL = 1000.0;
 int REFRESH_HOURS = 12;          // Refresh interval in hours
 int TRACK_PERIOD = TRACK_YEARLY; // 0=yearly, 1=monthly, 2=weekly
-String LAYOUT = "classic";       // id from layout_logic.h
-String UNITS = "km";             // "km" or "mi", for the dashboard only
-String DATE_FORMAT = "dmy";      // id from dashboard_logic.h
 
 // Runtime state
 String accessToken = "";
 String lastTitle = "";
 String lastLine = "";
 String lastPolyline = "";
-float lastDistKm = 0;        // Last activity distance in km
-int lastMovingSecs = 0;      // Last activity moving time in seconds
-float lastAvgSpeedKph = 0.0; // Last activity average speed in km/h (cycling)
+Latest latest;               // Numbers of the last activity
 String lastDateStr = "";     // Last activity date e.g. "2026-01-02"
 bool isUsbConnected = false;
 bool wasUsbConnected = false;
@@ -293,12 +287,8 @@ void loadConfiguration() {
   REFRESH_TOKEN = s.refreshToken;
   SPORT_TYPE = s.sport;
   CUSTOM_TITLE = s.title;
-  YEARLY_GOAL = s.goal;
   REFRESH_HOURS = s.refreshHours;
   TRACK_PERIOD = s.trackPeriod;
-  LAYOUT = s.layout;
-  UNITS = s.units;
-  DATE_FORMAT = s.dateFormat;
   
   // Determine if board is configured (has WiFi credentials)
   isConfigured = (WIFI_SSID.length() > 0);
@@ -307,7 +297,7 @@ void loadConfiguration() {
   USBSerial.print("  Configured: "); USBSerial.println(isConfigured ? "YES" : "NO");
   USBSerial.print("  WiFi SSID: "); USBSerial.println(WIFI_SSID.length() > 0 ? WIFI_SSID : "(not set)");
   USBSerial.print("  Sport Type: "); USBSerial.println(SPORT_TYPE);
-  USBSerial.print("  Goal: "); USBSerial.print(YEARLY_GOAL); USBSerial.println(" km");
+  USBSerial.print("  Goal type: "); USBSerial.println(s.goalType);
   USBSerial.print("  Refresh Hours: "); USBSerial.println(REFRESH_HOURS);
   USBSerial.print("  Track Period: "); 
   switch(TRACK_PERIOD) {
@@ -409,9 +399,7 @@ bool checkFactoryReset() {
         bootCount = 0;
         rapidBootCount = 0;
         lastStravaFetchEpoch = 0;
-        kmDone = 0;
-        timeHours = 0;
-        activitiesCount = 0;
+        totals = Totals();
         
         // Reset smart-redraw snapshot
         lastDrawnKmDone = -1.0;
@@ -1083,9 +1071,7 @@ String isoDate(const struct tm &day) {
 }
 
 void clearTotals() {
-  kmDone = 0;
-  timeHours = 0;
-  activitiesCount = 0;
+  totals = Totals();
   totalsKey[0] = '\0';
   Preferences store;
   store.begin("totals", false);
@@ -1097,16 +1083,11 @@ void clearTotals() {
 void saveTotals() {
   JsonDocument doc;
   doc["key"] = totalsKey;
-  doc["km"] = kmDone;
-  doc["hours"] = timeHours;
-  doc["count"] = activitiesCount;
+  totalsToJson(doc, totals, latest);
   doc["updated"] = lastUpdateDate;
   doc["title"] = lastTitle;
   doc["line"] = lastLine;
   doc["date"] = lastDateStr;
-  doc["distKm"] = lastDistKm;
-  doc["secs"] = lastMovingSecs;
-  doc["speed"] = lastAvgSpeedKph;
   doc["route"] = lastPolyline;
   
   Preferences store;
@@ -1142,16 +1123,11 @@ void loadTotals() {
   if (error || !key[0] || (totalsKey[0] && strcmp(key, totalsKey) != 0)) return;
   
   strlcpy(totalsKey, key, sizeof(totalsKey));
-  kmDone = doc["km"];
-  timeHours = doc["hours"];
-  activitiesCount = doc["count"];
+  if (!totalsFromJson(doc, totals, latest)) lastStravaFetchEpoch = 0;  // saved by older firmware: fetch the rest now
   lastUpdateDate = savedDate(doc["updated"] | "").c_str();
   lastTitle = doc["title"] | "";
   lastLine = doc["line"] | "";
   lastDateStr = doc["date"] | "";
-  lastDistKm = doc["distKm"];
-  lastMovingSecs = doc["secs"];
-  lastAvgSpeedKph = doc["speed"];
   lastPolyline = doc["route"] | "";
 }
 
@@ -1174,14 +1150,16 @@ int readActivityPage(const String &url, JsonDocument &doc) {
     return code;
   }
   
-  // ── Change #4: also request average_speed field ───────────────────────────
   JsonDocument filter;
   filter[0]["type"] = true;
   filter[0]["name"] = true;
   filter[0]["start_date_local"] = true;
   filter[0]["distance"] = true;
   filter[0]["moving_time"] = true;
-  filter[0]["average_speed"] = true;               // m/s from Strava
+  for (const char *field : {"average_speed", "max_speed", "total_elevation_gain", "average_heartrate", "average_watts",
+                            "weighted_average_watts", "max_watts", "device_watts", "kilojoules", "average_cadence"}) {
+    filter[0][field] = true;
+  }
   filter[0]["map"]["summary_polyline"] = true;
 
   DeserializationError error = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
@@ -1204,9 +1182,7 @@ int readActivityPage(const String &url, JsonDocument &doc) {
 bool fetchStravaData() {
   if (!hasStravaCredentials()) {
     USBSerial.println("No Strava credentials - using placeholder data");
-    kmDone = 0;
-    timeHours = 0;
-    activitiesCount = 0;
+    totals = Totals();
     lastTitle = "No Strava";
     lastLine = "Configure in Stravaframe Setup app";
     lastPolyline = "";
@@ -1230,16 +1206,13 @@ bool fetchStravaData() {
   if (strcmp(key, totalsKey) != 0) {
     clearTotals();
     lastTitle = lastLine = lastPolyline = lastDateStr = "";
-    lastDistKm = 0;
-    lastMovingSecs = 0;
-    lastAvgSpeedKph = 0.0;
+    latest = Latest();
   }
   
-  float totalKm = 0, totalHours = 0;
-  int matching = 0;
+  Totals newTotals;
+  bool anyWork = false;
   String title, line, polyline, dateStr;
-  float latestKm = 0, latestSpeedKph = 0;
-  int latestSecs = 0;
+  Latest newLatest;
   
   USBSerial.print("Tracking period: ");
   switch(TRACK_PERIOD) {
@@ -1306,14 +1279,20 @@ bool fetchStravaData() {
           int movingSecs = act["moving_time"].as<int>();
           float hrs = movingSecs / 3600.0;
 
-          // average_speed comes in m/s — convert to km/h
-          float avgSpeedMs  = act["average_speed"].as<float>();
-          float avgSpeedKph = avgSpeedMs * 3.6f;
-          
           if (dkm > 0 && dkm < 1000 && hrs > 0 && hrs < 100) {
-            latestKm       = dkm;
-            latestSecs     = movingSecs;
-            latestSpeedKph = avgSpeedKph;
+            newLatest = Latest();
+            newLatest.distance = dkm;
+            newLatest.seconds = movingSecs;
+            newLatest.speed = act["average_speed"].as<float>() * 3.6f;  // m/s to km/h
+            const float maxSpeed = act["max_speed"].as<float>() * 3.6f;
+            if (maxSpeed > 0) newLatest.maxSpeed = maxSpeed;
+            newLatest.elevation = act["total_elevation_gain"] | UNKNOWN;
+            newLatest.heartRate = act["average_heartrate"] | UNKNOWN;
+            newLatest.power = act["average_watts"] | UNKNOWN;
+            newLatest.weightedPower = act["weighted_average_watts"] | UNKNOWN;
+            newLatest.maxPower = act["max_watts"] | UNKNOWN;
+            newLatest.cadence = act["average_cadence"] | UNKNOWN;
+            newLatest.powerMeter = act["device_watts"] | false;
             line = String(dkm, 1) + " km  " + String(hrs, 1) + "h  " + dateStr;
             gotLast = true;
             
@@ -1327,9 +1306,12 @@ bool fetchStravaData() {
         float time     = act["moving_time"].as<float>() / 3600.0;
         
         if (distance > 0 && distance < 1000 && time > 0 && time < 100) {
-          totalKm += distance;
-          totalHours += time;
-          matching++;
+          newTotals.distance += distance;
+          newTotals.hours += time;
+          newTotals.elevation += act["total_elevation_gain"] | 0.0f;
+          newTotals.work += act["kilojoules"] | 0.0f;
+          anyWork |= !act["kilojoules"].isNull();
+          newTotals.count++;
         }
       }
     }
@@ -1350,16 +1332,13 @@ bool fetchStravaData() {
     return false;
   }
   
-  kmDone = totalKm;
-  timeHours = totalHours;
-  activitiesCount = matching;
+  if (newTotals.count > 0 && !anyWork) newTotals.work = UNKNOWN;
+  totals = newTotals;
   strcpy(totalsKey, key);
   lastTitle = title;
   lastLine = line;
   lastPolyline = polyline;
-  lastDistKm = latestKm;
-  lastMovingSecs = latestSecs;
-  lastAvgSpeedKph = latestSpeedKph;
+  latest = newLatest;
   lastDateStr = dateStr;
   
   struct tm timeinfo;
@@ -1372,11 +1351,11 @@ bool fetchStravaData() {
   USBSerial.println("=== Strava Fetch Complete ===");
   USBSerial.print("Total activities fetched: "); USBSerial.println(totalActivities);
   USBSerial.print("Matching activities ("); USBSerial.print(SPORT_TYPE); USBSerial.print("): ");
-  USBSerial.println(activitiesCount);
-  USBSerial.print("Distance: "); USBSerial.print(kmDone, 1); USBSerial.println(" km");
-  USBSerial.print("Time: "); USBSerial.print(timeHours, 1); USBSerial.println(" hours");
+  USBSerial.println(totals.count);
+  USBSerial.print("Distance: "); USBSerial.print(totals.distance, 1); USBSerial.println(" km");
+  USBSerial.print("Time: "); USBSerial.print(totals.hours, 1); USBSerial.println(" hours");
   
-  if (totalActivities > 0 && activitiesCount == 0) {
+  if (totalActivities > 0 && totals.count == 0) {
     USBSerial.println("WARNING: Got activities but none matched sport type!");
     USBSerial.print("Check that SPORT_TYPE='");
     USBSerial.print(SPORT_TYPE);
@@ -1398,26 +1377,34 @@ bool shouldFetchStrava() {
   return (timeSinceLastFetch >= (time_t)fetchIntervalSeconds);
 }
 
+size_t numbersHash() {
+  return std::hash<std::string>{}(shownNumbers(dashboardData(settingsLoad())));
+}
+
 // ── Change #1: decide whether the display actually needs to be redrawn ────────
 // Returns true  → data changed, must draw
 // Returns false → nothing new, skip draw (unless forceRedraw is true)
 bool dataHasChangedSinceLastDraw() {
   // Activity count changed
-  if (lastDrawnActivitiesCount != activitiesCount) {
+  if (lastDrawnActivitiesCount != totals.count) {
     USBSerial.print("[smart-redraw] Activity count changed (");
     USBSerial.print(lastDrawnActivitiesCount);
     USBSerial.print(" → ");
-    USBSerial.print(activitiesCount);
+    USBSerial.print(totals.count);
     USBSerial.println(") → must draw");
     return true;
   }
   // Distance changed by ≥ 0.05 km (floating-point guard)
-  if (fabsf(lastDrawnKmDone - kmDone) >= 0.05f) {
+  if (fabsf(lastDrawnKmDone - totals.distance) >= 0.05f) {
     USBSerial.print("[smart-redraw] Distance changed (");
     USBSerial.print(lastDrawnKmDone, 1);
     USBSerial.print(" → ");
-    USBSerial.print(kmDone, 1);
+    USBSerial.print(totals.distance, 1);
     USBSerial.println(" km) → must draw");
+    return true;
+  }
+  if (lastDrawnNumbers != numbersHash()) {
+    USBSerial.println("[smart-redraw] Goal or chosen numbers changed → must draw");
     return true;
   }
   if (lastDrawnTitle != std::hash<std::string>{}(headerTitle())) {
@@ -1434,8 +1421,9 @@ bool dataHasChangedSinceLastDraw() {
 
 // Call this AFTER a successful draw to record the snapshot
 void recordDrawnSnapshot() {
-  lastDrawnKmDone          = kmDone;
-  lastDrawnActivitiesCount = activitiesCount;
+  lastDrawnKmDone          = totals.distance;
+  lastDrawnActivitiesCount = totals.count;
+  lastDrawnNumbers         = numbersHash();
   lastDrawnDay             = time(nullptr) / 86400;
   lastDrawnTitle           = std::hash<std::string>{}(headerTitle());
 }
@@ -1454,25 +1442,28 @@ std::string headerTitle() {
   return dashboardTitle(CUSTOM_TITLE.c_str(), latestActivityName().c_str(), TRACK_PERIOD, dashYear, dashMonth, dashWeek);
 }
 
-DashboardData dashboardData() {
+DashboardData dashboardData(const Settings &s) {
   DashboardData data;
   data.title = headerTitle();
   data.lowBattery = lowBatteryMode;
-  data.sport = SPORT_TYPE.c_str();
-  data.distance = kmDone;
-  data.goal = YEARLY_GOAL;
+  data.sport = s.sport.c_str();
+  data.miles = s.units == "mi";
+  data.goalType = goalTypeFor(s.goalType.c_str(), data.sport);
+  data.goal = data.goalType == "time" ? s.goalTime : data.goalType == "count" ? s.goalCount
+            : data.goalType == "elevation" ? s.goalElev : s.goal;
+  data.totals = totals;
+  data.latest = latest;
+  data.periodStats = parsePeriodStats(s.periodStats.c_str());
+  data.latestStats = parseLatestStats(s.latestStats.c_str());
   struct tm now;
   if (getLocalTime(&now, 0)) {
-    data.target = targetShare(TRACK_PERIOD, now.tm_year + 1900, now.tm_mon + 1, now.tm_mday, now.tm_yday, now.tm_wday);
+    const PeriodDay today =
+        periodDay(TRACK_PERIOD, now.tm_year + 1900, now.tm_mon + 1, now.tm_mday, now.tm_yday, now.tm_wday);
+    data.target = today.share();
+    data.daysLeft = today.left();
   }
-  data.hours = timeHours;
-  data.count = activitiesCount;
-  data.date = formatDate(lastDateStr.c_str(), DATE_FORMAT.c_str());
+  data.date = formatDate(lastDateStr.c_str(), s.dateFormat.c_str());
   data.note = lastTitle.c_str();
-  data.lastDistance = lastDistKm;
-  data.lastSeconds = lastMovingSecs;
-  data.lastSpeed = lastAvgSpeedKph;
-  if (UNITS == "mi") data.useMiles();
   data.route = decodePolyline(lastPolyline.c_str());
 
   char status[40];
@@ -1487,7 +1478,7 @@ DashboardData dashboardData() {
     snprintf(status, sizeof(status), "%s: %.0f%%", isCharging ? "Charging" : "Battery", batteryPercentage);
   } else {
     snprintf(status, sizeof(status), "Updated: %s",
-             formatDate(lastUpdateDate.c_str(), DATE_FORMAT.c_str()).c_str());
+             formatDate(lastUpdateDate.c_str(), s.dateFormat.c_str()).c_str());
   }
   data.status = status;
   return data;
@@ -1526,7 +1517,8 @@ void drawDashboard() {
   delay(200);
   feedWatchdog();
   
-  DashboardData data = dashboardData();
+  const Settings settings = settingsLoad();
+  DashboardData data = dashboardData(settings);
   
   USBSerial.println("Starting display refresh...");
   USBSerial.flush();
@@ -1539,7 +1531,7 @@ void drawDashboard() {
   
   do {
     feedWatchdog();
-    dashboardDraw(display, data, LAYOUT.c_str());
+    dashboardDraw(display, data, settings.layout.c_str());
   } while (display.nextPage());
   
   epd_wait_busy();
@@ -1599,13 +1591,13 @@ bool fetchStravaDataWithValidation() {
   if (!fetched) return false;
   
   USBSerial.println("Step 5: Validating results...");
-  USBSerial.print("  Activities: "); USBSerial.println(activitiesCount);
-  USBSerial.print("  Distance: "); USBSerial.print(kmDone, 1); USBSerial.println(" km");
-  USBSerial.print("  Time: "); USBSerial.print(timeHours, 1); USBSerial.println(" hours");
+  USBSerial.print("  Activities: "); USBSerial.println(totals.count);
+  USBSerial.print("  Distance: "); USBSerial.print(totals.distance, 1); USBSerial.println(" km");
+  USBSerial.print("  Time: "); USBSerial.print(totals.hours, 1); USBSerial.println(" hours");
   
-  bool dataValid = (kmDone >= 0 && kmDone < 100000 && 
-                    timeHours >= 0 && timeHours < 50000 &&
-                    activitiesCount >= 0 && activitiesCount <= ACTIVITIES_PER_PAGE * MAX_ACTIVITY_PAGES);
+  bool dataValid = (totals.distance >= 0 && totals.distance < 100000 &&
+                    totals.hours >= 0 && totals.hours < 50000 &&
+                    totals.count >= 0 && totals.count <= ACTIVITIES_PER_PAGE * MAX_ACTIVITY_PAGES);
   
   if (dataValid) USBSerial.println("[OK] Data validation passed!");
   else           USBSerial.println("[FAIL] Data validation failed - values out of range!");
@@ -1821,9 +1813,9 @@ void processSerialCommand(String command) {
             return;
           }
           USBSerial.println("STRAVA_OK");
-          USBSerial.print("Activities: "); USBSerial.println(activitiesCount);
-          USBSerial.print("Distance: "); USBSerial.print(kmDone); USBSerial.println(" km");
-          USBSerial.print("Time: "); USBSerial.print(timeHours); USBSerial.println(" hours");
+          USBSerial.print("Activities: "); USBSerial.println(totals.count);
+          USBSerial.print("Distance: "); USBSerial.print(totals.distance); USBSerial.println(" km");
+          USBSerial.print("Time: "); USBSerial.print(totals.hours); USBSerial.println(" hours");
           
           printBatteryStatus();
           USBSerial.println("Drawing dashboard...");
@@ -2012,9 +2004,7 @@ void wipeConfig() {
   lastLine = "";
   lastPolyline = "";
   lastUpdateDate = "";
-  lastDistKm = 0;
-  lastMovingSecs = 0;
-  lastAvgSpeedKph = 0.0;
+  latest = Latest();
   lastDateStr = "";
   
   cachedAccessToken[0] = '\0';
