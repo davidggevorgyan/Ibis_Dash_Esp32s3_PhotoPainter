@@ -244,6 +244,7 @@ int REFRESH_HOURS = 12;          // Refresh interval in hours
 int TRACK_PERIOD = TRACK_YEARLY; // 0=yearly, 1=monthly, 2=weekly
 String LAYOUT = "classic";       // id from layout_logic.h
 String UNITS = "km";             // "km" or "mi", for the dashboard only
+String DATE_FORMAT = "dmy";      // id from dashboard_logic.h
 
 // Runtime state
 String accessToken = "";
@@ -260,7 +261,7 @@ float batteryPercentage = 0.0;
 float batteryVoltage = 0.0;
 bool lowBatteryMode = false;
 bool isCharging = false;
-String lastUpdateTime = "";
+String lastUpdateDate = "";  // e.g. "2026-01-02"
 unsigned long lastDisplayRefresh = 0;
 unsigned long lastStravaCheck = 0;
 bool inSafeMode = false;
@@ -297,6 +298,7 @@ void loadConfiguration() {
   TRACK_PERIOD = s.trackPeriod;
   LAYOUT = s.layout;
   UNITS = s.units;
+  DATE_FORMAT = s.dateFormat;
   
   // Determine if board is configured (has WiFi credentials)
   isConfigured = (WIFI_SSID.length() > 0);
@@ -1073,6 +1075,13 @@ void getTrackingPeriodTimestamps(long &afterTS, long &beforeTS) {
   beforeTS = mktime(&end);
 }
 
+// Dates are kept as "2026-12-24"; formatDate() turns them into text for the screen.
+String isoDate(const struct tm &day) {
+  char text[11];
+  strftime(text, sizeof(text), "%Y-%m-%d", &day);
+  return text;
+}
+
 void clearTotals() {
   kmDone = 0;
   timeHours = 0;
@@ -1091,7 +1100,7 @@ void saveTotals() {
   doc["km"] = kmDone;
   doc["hours"] = timeHours;
   doc["count"] = activitiesCount;
-  doc["updated"] = lastUpdateTime;
+  doc["updated"] = lastUpdateDate;
   doc["title"] = lastTitle;
   doc["line"] = lastLine;
   doc["date"] = lastDateStr;
@@ -1136,7 +1145,7 @@ void loadTotals() {
   kmDone = doc["km"];
   timeHours = doc["hours"];
   activitiesCount = doc["count"];
-  lastUpdateTime = doc["updated"] | "";
+  lastUpdateDate = savedDate(doc["updated"] | "").c_str();
   lastTitle = doc["title"] | "";
   lastLine = doc["line"] | "";
   lastDateStr = doc["date"] | "";
@@ -1355,9 +1364,7 @@ bool fetchStravaData() {
   
   struct tm timeinfo;
   if (getLocalTime(&timeinfo)) {
-    char timeStr[10];
-    strftime(timeStr, sizeof(timeStr), "%d-%m-%y", &timeinfo);
-    lastUpdateTime = String(timeStr);
+    lastUpdateDate = isoDate(timeinfo);
     lastStravaFetchEpoch = mktime(&timeinfo);
   }
   saveTotals();
@@ -1460,7 +1467,7 @@ DashboardData dashboardData() {
   }
   data.hours = timeHours;
   data.count = activitiesCount;
-  data.date = lastDateStr.c_str();
+  data.date = formatDate(lastDateStr.c_str(), DATE_FORMAT.c_str());
   data.note = lastTitle.c_str();
   data.lastDistance = lastDistKm;
   data.lastSeconds = lastMovingSecs;
@@ -1479,7 +1486,8 @@ DashboardData dashboardData() {
   } else if (isUsbConnected) {
     snprintf(status, sizeof(status), "%s: %.0f%%", isCharging ? "Charging" : "Battery", batteryPercentage);
   } else {
-    snprintf(status, sizeof(status), "Updated: %s", lastUpdateTime.c_str());
+    snprintf(status, sizeof(status), "Updated: %s",
+             formatDate(lastUpdateDate.c_str(), DATE_FORMAT.c_str()).c_str());
   }
   data.status = status;
   return data;
@@ -1659,9 +1667,7 @@ void updateStravaAndDisplay(bool forceFetch, bool forceRedraw) {
       initTime();
       struct tm timeinfo;
       if (getLocalTime(&timeinfo)) {
-        char timeStr[10];
-        strftime(timeStr, sizeof(timeStr), "%d-%m-%y", &timeinfo);
-        lastUpdateTime = String(timeStr);
+        lastUpdateDate = isoDate(timeinfo);
         dashYear = timeinfo.tm_year + 1900;
       }
     }
@@ -2005,7 +2011,7 @@ void wipeConfig() {
   lastTitle = "";
   lastLine = "";
   lastPolyline = "";
-  lastUpdateTime = "";
+  lastUpdateDate = "";
   lastDistKm = 0;
   lastMovingSecs = 0;
   lastAvgSpeedKph = 0.0;

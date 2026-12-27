@@ -24,10 +24,25 @@ int main() {
   assert(formatPace(2495, 8.09f) == "5:08");
   assert(formatPace(100, 0) == "--");
 
-  assert(formatActivityDate("2026-12-24") == "THU 24 DEC");
-  assert(formatActivityDate("2028-02-29") == "TUE 29 FEB");
-  assert(formatActivityDate("24 December") == "24 DECEMBER");  // saved by older firmware
-  assert(formatActivityDate("").empty());
+  assert(formatDate("2026-12-24", "dmy") == "THU 24 DEC");
+  assert(formatDate("2026-12-24", "mdy") == "THU DEC 24");
+  assert(formatDate("2026-12-24", "dmyn") == "24/12/2026");
+  assert(formatDate("2026-12-24", "mdyn") == "12/24/2026");
+  assert(formatDate("2026-12-24", "iso") == "2026-12-24");
+  assert(formatDate("2026-12-24", "") == "THU 24 DEC");
+  assert(formatDate("2028-02-29", "dmy") == "TUE 29 FEB");
+  assert(formatDate("2026-01-05", "mdy") == "MON JAN 5" && formatDate("2026-01-05", "dmyn") == "05/01/2026");
+  for (const char *format : DATE_FORMATS) {
+    assert(validDateFormat(format));
+    for (const char *other : {"", "Never", "24 December", "2026-13-24", "2026-12-24T10:00", "26-12-26"}) {
+      assert(formatDate(other, format) == other);
+    }
+  }
+  assert(!validDateFormat("") && !validDateFormat("DMY"));
+
+  assert(savedDate("24-12-26") == "2026-12-24");  // saved by older firmware
+  assert(savedDate("2026-12-24") == "2026-12-24");
+  assert(savedDate("").empty() && savedDate("Never") == "Never");
 
   assert(dashboardTitle("My year", "Morning Run", 0, 2026, 12, 52) == "My year");
   assert(dashboardTitle("", "Morning Run", 0, 2026, 12, 52) == "Morning Run");

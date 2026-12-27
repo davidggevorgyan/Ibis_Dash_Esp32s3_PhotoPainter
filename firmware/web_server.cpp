@@ -374,6 +374,13 @@ static void getSettings() {
     entry["id"] = layout.id;
     entry["name"] = layout.name;
   }
+  doc["dateFormat"] = s.dateFormat;
+  JsonArray dateFormats = doc["dateFormats"].to<JsonArray>();
+  for (const char *format : DATE_FORMATS) {
+    JsonObject entry = dateFormats.add<JsonObject>();
+    entry["id"] = format;
+    entry["name"] = formatDate("2026-12-24", format);
+  }
   doc["clientID"] = s.clientId;
   doc["passwordSet"] = s.wifiPassword.length() > 0;
   doc["clientSecretSet"] = s.clientSecret.length() > 0;
@@ -400,6 +407,7 @@ static void postSettings() {
   if (server.hasArg("refreshHours")) s.refreshHours = server.arg("refreshHours").toInt();
   if (server.hasArg("trackPeriod")) s.trackPeriod = server.arg("trackPeriod").toInt();
   if (server.hasArg("layout")) s.layout = server.arg("layout");
+  if (server.hasArg("dateFormat")) s.dateFormat = server.arg("dateFormat");
   const String clientId = trimmed(server.arg("clientID").c_str()).c_str();
   if (server.hasArg("clientID")) s.clientId = clientId;
   // Blank keeps the saved secret; the Wi-Fi fields are never taken from here.
@@ -413,7 +421,8 @@ static void postSettings() {
   bool credentialsChanged = s.clientId != saved.clientId || s.clientSecret.length() > 0 || s.refreshToken.length() > 0;
   bool changed = credentialsChanged || s.title != saved.title || s.sport != saved.sport ||
                  s.goal != saved.goal || s.refreshHours != saved.refreshHours || s.trackPeriod != saved.trackPeriod ||
-                 s.layout != saved.layout || s.units != saved.units;
+                 s.layout != saved.layout || s.units != saved.units ||
+                 s.dateFormat != saved.dateFormat;
   if (changed) {
     const String problem = settingsSave(s);
     if (problem.length() > 0) return fail(400, problem);

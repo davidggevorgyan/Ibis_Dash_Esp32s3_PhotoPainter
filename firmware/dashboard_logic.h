@@ -127,20 +127,47 @@ inline std::string formatPace(int seconds, float distance) {
   return formatDuration((int)(seconds / distance));
 }
 
-// "2026-12-24" becomes "THU 24 DEC". Other text is only upper-cased.
-inline std::string formatActivityDate(const std::string &date) {
-  int year = 0, month = 0, day = 0;
-  if (sscanf(date.c_str(), "%4d-%2d-%2d", &year, &month, &day) != 3 || month < 1 || month > 12 || day < 1 ||
-      day > 31) {
-    return upperCase(date);
+// The date formats to choose from. The first is the default.
+static const char *const DATE_FORMATS[] = {"dmy", "mdy", "dmyn", "mdyn", "iso"};
+
+inline bool validDateFormat(const std::string &format) {
+  for (const char *known : DATE_FORMATS) {
+    if (format == known) return true;
   }
+  return false;
+}
+
+// Dates are kept as "2026-12-24" and become text for the frame here only:
+// "THU 24 DEC", "THU DEC 24", "24/12/2026", "12/24/2026" or "2026-12-24".
+// An unknown format counts as the default. Text that is not a date stays as it is.
+inline std::string formatDate(const std::string &date, const std::string &format) {
+  int year = 0, month = 0, day = 0, end = 0;
+  if (sscanf(date.c_str(), "%4d-%2d-%2d%n", &year, &month, &day, &end) != 3 || end != 10 || date.size() != 10 ||
+      month < 1 || month > 12 || day < 1 || day > 31) {
+    return date;
+  }
+  if (format == "iso") return date;
+  const std::string dd = date.substr(8, 2), mm = date.substr(5, 2), yyyy = date.substr(0, 4);
+  if (format == "dmyn") return dd + "/" + mm + "/" + yyyy;
+  if (format == "mdyn") return mm + "/" + dd + "/" + yyyy;
+
   static const char *const days[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
   static const char *const months[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
                                        "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
   static const int offsets[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};  // Sakamoto's method
-  int y = month < 3 ? year - 1 : year;
-  int weekday = (y + y / 4 - y / 100 + y / 400 + offsets[month - 1] + day) % 7;
-  return std::string(days[weekday]) + " " + std::to_string(day) + " " + months[month - 1];
+  const int y = month < 3 ? year - 1 : year;
+  const std::string weekday = days[(y + y / 4 - y / 100 + y / 400 + offsets[month - 1] + day) % 7];
+  const std::string number = std::to_string(day), name = months[month - 1];
+  return weekday + " " + (format == "mdy" ? name + " " + number : number + " " + name);
+}
+
+// Older firmware saved the day of the last update as "24-12-26", day first with a short year.
+inline std::string savedDate(const std::string &date) {
+  int day = 0, month = 0, year = 0, end = 0;
+  if (sscanf(date.c_str(), "%2d-%2d-%2d%n", &day, &month, &year, &end) != 3 || end != 8 || date.size() != 8) {
+    return date;
+  }
+  return "20" + date.substr(6, 2) + "-" + date.substr(3, 2) + "-" + date.substr(0, 2);
 }
 
 // Past the goal by enough to show: the progress bar then stands for the distance done.

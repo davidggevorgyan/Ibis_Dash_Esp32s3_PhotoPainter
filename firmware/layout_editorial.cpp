@@ -84,7 +84,7 @@ static void drawLatest(Adafruit_GFX &gfx, const DashboardData &data, Parts &part
   gfx.fillRect(PANEL, 0, gfx.width() - PANEL, gfx.height(), GxEPD_RED);
   parts.begin({"heading", PANEL_LEFT, 22, 218, 24});
   drawText(gfx, fontLabel, PANEL_LEFT, 40, "LATEST " + upperCase(data.sport), GxEPD_WHITE, 3);
-  std::string date = data.date.empty() ? upperCase(data.note) : formatActivityDate(data.date);
+  std::string date = upperCase(data.date.empty() ? data.note : data.date);
   if (date.empty()) date = "--";
   const int dateWidth = gfx.width() - PANEL_LEFT - 6;
   const GFXfont &dateFont = textWidth(fontValue, date) <= dateWidth  ? fontValue

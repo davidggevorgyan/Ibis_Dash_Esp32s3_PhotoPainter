@@ -7,7 +7,8 @@ struct Settings {
   String units;  // "km" or "mi", for what is shown
   int refreshHours;
   int trackPeriod;
-  String layout;  // id from layout_logic.h
+  String layout;      // id from layout_logic.h
+  String dateFormat;  // id from dashboard_logic.h
 };
 
 Settings settingsLoad();

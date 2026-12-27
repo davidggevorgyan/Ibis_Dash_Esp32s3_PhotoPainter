@@ -131,7 +131,7 @@ static void drawLatest(Adafruit_GFX &gfx, const DashboardData &data, Parts &part
 
   const std::vector<Pixel> route = fitRoute(data.route, ROUTE_LEFT, 376, 120, 80);
   const int right = route.empty() ? RIGHT : ROUTE_LEFT - 17;
-  const std::string title = "LATEST " + upperCase(data.sport) + "  " + formatActivityDate(data.date);
+  const std::string title = "LATEST " + upperCase(data.sport) + "  " + upperCase(data.date);
   parts.begin({"heading", LATEST_LEFT, 372, right - LATEST_LEFT, 24});
   drawText(gfx, fontLabel, LATEST_LEFT, 390, fittedText(fontLabel, title, right - LATEST_LEFT, 1), GxEPD_RED, 1);
 

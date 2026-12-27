@@ -17,10 +17,10 @@ static DashboardData typical() {
   data.target = targetShare(0, 2026, 12, 24, 357, 4);
   data.hours = 182.67f;
   data.count = 196;
-  data.date = "2026-12-24";
+  data.date = formatDate("2026-12-24", DATE_FORMATS[0]);
   data.lastDistance = 8.09f;
   data.lastSeconds = 2495;
-  data.status = "Updated: 26-12-26";
+  data.status = "Updated: " + formatDate("2026-12-26", DATE_FORMATS[0]);
   for (int i = 0; i <= 120; i++) {
     float a = i * 6.2831853f / 120, r = 1 + 0.18f * sinf(5 * a);
     data.route.push_back({52.0f + 0.01f * r * sinf(a), 4.0f + 0.016f * r * cosf(a)});

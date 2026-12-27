@@ -166,6 +166,7 @@ then finish the remaining steps in the app.
 | Goal | Your target for the tracking period, in the chosen units |
 | Units | Kilometres (default) or miles. Applies to the goal, distances, pace and speed on the frame |
 | Tracking period | Year, month or week |
+| Date format | THU 24 DEC (default), THU DEC 24, 24/12/2026, 12/24/2026 or 2026-12-24. Applies to every date on the frame |
 | Refresh every (hours) | 1 to 168, default 12. Longer saves battery |
 
 The same page also changes the Wi-Fi network and the settings password, checks for a new

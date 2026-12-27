@@ -15,7 +15,7 @@ struct DashboardData : Distances {
   float hours = 0;
   int count = 0;
 
-  std::string date;  // latest activity, "2026-12-24"
+  std::string date;  // of the latest activity, ready to draw, see formatDate()
   std::string note;  // shown instead of the date when there is none
   int lastSeconds = 0;
   std::vector<Point> route;

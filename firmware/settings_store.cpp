@@ -1,5 +1,6 @@
 #include "settings_store.h"
 #include <Preferences.h>
+#include "dashboard_logic.h"
 #include "layout_logic.h"
 #include "settings_logic.h"
 
@@ -28,6 +29,8 @@ Settings settingsLoad() {
   s.refreshHours = prefs.getInt("refreshHours", 12);
   s.trackPeriod  = prefs.getInt("trackPeriod", 0);
   s.layout       = LAYOUTS[layoutIndex(prefs.getString("layout", "").c_str())].id;
+  s.dateFormat   = prefs.getString("dateFormat", "");
+  if (!validDateFormat(s.dateFormat.c_str())) s.dateFormat = DATE_FORMATS[0];
   prefs.end();
   return s;
 }
@@ -40,6 +43,7 @@ String settingsSave(const Settings &incoming) {
 
   if (!validLayout(incoming.layout.c_str())) return "Unknown layout";
   if (!validUnits(incoming.units.c_str())) return "Units must be km or mi";
+  if (!validDateFormat(incoming.dateFormat.c_str())) return "Unknown date format";
 
   Settings saved = settingsLoad();
   Preferences prefs;
@@ -56,6 +60,7 @@ String settingsSave(const Settings &incoming) {
   ok &= prefs.putInt("refreshHours", incoming.refreshHours) > 0;
   ok &= prefs.putInt("trackPeriod", incoming.trackPeriod) > 0;
   ok &= put(prefs, "layout", incoming.layout);
+  ok &= put(prefs, "dateFormat", incoming.dateFormat);
   prefs.end();
   return ok ? "" : "Could not write settings";
 }

@@ -163,6 +163,8 @@ p.help{margin:12px 0 0}
 <label for="trackPeriod">Tracking period</label>
 <select id="trackPeriod"><option value="0">Year</option><option value="1">Month</option><option value="2">Week</option></select>
 </div><div>
+<label for="dateFormat">Date format</label><select id="dateFormat"></select>
+</div><div>
 <label for="refreshHours">Refresh every (hours)</label><input id="refreshHours" type="number" min="1" max="168" required>
 </div>
 </div>
@@ -242,7 +244,7 @@ p.help{margin:12px 0 0}
 
 <script>
 const $ = id => document.getElementById(id);
-const FIELDS = ['title','sport','units','trackPeriod','refreshHours','clientID'];
+const FIELDS = ['title','sport','units','trackPeriod','dateFormat','refreshHours','clientID'];
 const SECRETS = ['clientSecret'];
 
 // The frame always stores the goal in km; keeping that value here makes switching units lossless.
@@ -363,6 +365,7 @@ async function load() {
     label.append(image, radio, layout.name);
     return label;
   }));
+  $('dateFormat').replaceChildren(...s.dateFormats.map(format => new Option(format.name, format.id)));
   for (const id of FIELDS) $(id).value = s[id];
   $('title').placeholder = s.latestActivity;
   goalKm = s.goal;

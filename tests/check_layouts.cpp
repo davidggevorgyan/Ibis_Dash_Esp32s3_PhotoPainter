@@ -1,5 +1,8 @@
 // Draws every layout with difficult data and fails when anything overlaps, leaves its part or the
 // screen, is cut off, missing or invisible, or changes when drawn again. Run with tests/check_layouts.sh.
+#include <Fonts/FreeSans12pt7b.h>
+#include <Fonts/FreeSans9pt7b.h>
+
 #include <algorithm>
 #include <cstring>
 #include <set>
@@ -161,27 +164,48 @@ class CheckCanvas : public Canvas, public Parts {
   std::string where() const { return inPart ? parts.back().name : "the background"; }
 };
 
+// The widest text of any day in this format. The year only changes the weekdays.
+static std::string widestDate(const char *format, const GFXfont &font) {
+  std::string widest;
+  for (int year = 2026; year < 2033; year++) {
+    for (int day = 0; day < 12 * 31; day++) {
+      char date[16];
+      snprintf(date, sizeof(date), "%d-%02d-%02d", year, day / 31 + 1, day % 31 + 1);
+      const std::string text = formatDate(date, format);
+      if (textWidth(font, text) > textWidth(font, widest)) widest = text;
+    }
+  }
+  return widest;
+}
+
 static std::vector<Case> hardCases() {
   std::vector<Case> all = cases();
   auto add = [&](const std::string &name, const DashboardData &data) { all.push_back({name, data}); };
 
-  for (const char *sport : {"Run", "Ride", "Swim", "Hike", "Walk"}) {
-    for (bool miles : {false, true}) {
-      for (bool route : {true, false}) {
-        DashboardData data = typical();
-        data.sport = sport;
-        data.title = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";
-        data.distance = 88888;
-        data.goal = 100000;
-        data.hours = 8784;
-        data.count = 9999;
-        data.date = "2026-05-27";  // WED 27 MAY, the widest
-        data.lastDistance = 999.9f;
-        data.lastSeconds = 99 * 3600 + 59 * 60 + 59;
-        data.lastSpeed = 99.9f;
-        if (!route) data.route.clear();
-        if (miles) data.useMiles();
-        add(std::string("longest ") + sport + (miles ? " mi" : " km") + (route ? " route" : " no route"), data);
+  std::set<std::string> dates;
+  for (const char *format : DATE_FORMATS) {
+    for (const GFXfont *font : {&fontValue, &fontLabel, &FreeSans12pt7b, &FreeSans9pt7b}) dates.insert(widestDate(format, *font));
+  }
+  for (const std::string &date : dates) {
+    for (const char *sport : {"Run", "Ride", "Swim", "Hike", "Walk"}) {
+      for (bool miles : {false, true}) {
+        for (bool route : {true, false}) {
+          DashboardData data = typical();
+          data.sport = sport;
+          data.status = "Updated: " + date;
+          data.title = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";
+          data.distance = 88888;
+          data.goal = 100000;
+          data.hours = 8784;
+          data.count = 9999;
+          data.date = date;
+          data.lastDistance = 999.9f;
+          data.lastSeconds = 99 * 3600 + 59 * 60 + 59;
+          data.lastSpeed = 99.9f;
+          if (!route) data.route.clear();
+          if (miles) data.useMiles();
+          add(std::string("longest ") + sport + (miles ? " mi" : " km") + (route ? " route" : " no route") + " " + date, data);
+        }
       }
     }
   }
