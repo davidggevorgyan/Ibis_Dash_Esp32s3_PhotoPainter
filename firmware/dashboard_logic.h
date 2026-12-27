@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -120,6 +121,58 @@ inline std::string formatActivityDate(const std::string &date) {
 
 // Past the goal by enough to show: the progress bar then stands for the distance done.
 inline bool overGoal(float km, float goal) { return goal > 0 && km - goal >= 0.1f; }
+
+inline bool knownSport(const std::string &sport) {
+  return sport == "Run" || sport == "Ride" || sport == "Swim" || sport == "Hike" || sport == "Walk";
+}
+
+// "RUNS", or "ACTIVITIES" for a sport without its own word.
+inline std::string activitiesLabel(const std::string &sport) {
+  return knownSport(sport) ? upperCase(sport) + "S" : "ACTIVITIES";
+}
+
+// Share of the progress bar to fill, 0 to 1.
+inline float progressDone(float km, float goal) {
+  return goal > 0 ? std::min(std::max(km / goal, 0.0f), 1.0f) : 0;
+}
+
+// Where the line goes on the progress bar, 0 to 1; negative means no line. Before the goal
+// it is where the bar should reach today, past the goal it marks the goal.
+inline float progressTick(float km, float goal, float target) {
+  if (goal <= 0) return -1;
+  if (overGoal(km, goal)) return goal / km;
+  return std::min(target, 1.0f);
+}
+
+struct Pixel {
+  int x;
+  int y;
+};
+
+// Fits a route into a box, keeping its shape. Empty when there is nothing to draw.
+inline std::vector<Pixel> fitRoute(const std::vector<Point> &route, int left, int top, int width, int height) {
+  if (route.size() < 2) return {};
+  float minLat = route[0].lat, maxLat = minLat, minLon = route[0].lon, maxLon = minLon;
+  for (const Point &p : route) {
+    minLat = std::min(minLat, p.lat);
+    maxLat = std::max(maxLat, p.lat);
+    minLon = std::min(minLon, p.lon);
+    maxLon = std::max(maxLon, p.lon);
+  }
+  // A degree of longitude is shorter than a degree of latitude away from the equator.
+  float lonScale = cosf((minLat + maxLat) / 2 * 0.01745329f);
+  float spanX = std::max((maxLon - minLon) * lonScale, 1e-6f);
+  float spanY = std::max(maxLat - minLat, 1e-6f);
+  float scale = std::min(width / spanX, height / spanY);
+  float offsetX = left + (width - spanX * scale) / 2;
+  float offsetY = top + (height - spanY * scale) / 2;
+  std::vector<Pixel> pixels;
+  for (const Point &p : route) {
+    pixels.push_back({(int)lroundf(offsetX + (p.lon - minLon) * lonScale * scale),
+                      (int)lroundf(offsetY + (maxLat - p.lat) * scale)});
+  }
+  return pixels;
+}
 
 // Share of the goal due by the end of today, at an even pace. period as below; month is 1-12,
 // yearDay counts from 0 and weekDay from 0 = Sunday, as in struct tm.

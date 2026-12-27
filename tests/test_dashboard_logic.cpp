@@ -52,13 +52,24 @@ int main() {
 
   assert(layoutIndex("classic") == 0);
   assert(layoutIndex("editorial") == 1);
-  assert(layoutIndex("") == 0 && layoutIndex("bento") == 0);
+  assert(layoutIndex("") == 0 && layoutIndex("no-such-layout") == 0);
   assert(validLayout("editorial") && !validLayout("") && !validLayout("Editorial"));
 
   std::vector<Point> points = decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@");
   assert(points.size() == 3);
   assert(points[2].lat > 43.25f && points[2].lat < 43.26f);
   assert(decodePolyline("_p~iF~ps|U_ulL").size() == 1);  // cut short
+
+  assert(activitiesLabel("Run") == "RUNS" && activitiesLabel("Yoga") == "ACTIVITIES");
+  assert(progressDone(1200, 2400) == 0.5f && progressDone(3000, 2400) == 1.0f && progressDone(10, 0) == 0.0f);
+  assert(progressTick(100, 200, 0.75f) == 0.75f);
+  assert(progressTick(400, 200, 0.75f) == 0.5f);  // past the goal the line marks the goal
+  assert(progressTick(100, 200, -1) < 0 && progressTick(100, 0, 0.5f) < 0);
+
+  std::vector<Pixel> pixels = fitRoute({{0, 0}, {0, 0.001f}, {0.001f, 0.001f}}, 10, 20, 100, 100);
+  assert(pixels.size() == 3);
+  assert(pixels[0].x == 10 && pixels[0].y == 120 && pixels[2].x == 110 && pixels[2].y == 20);
+  assert(fitRoute({{0, 0}}, 0, 0, 10, 10).empty());
 
   std::puts("dashboard logic tests passed");
 }

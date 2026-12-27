@@ -185,12 +185,10 @@ while the screen redraws. On battery the frame sleeps: press KEY to open the pag
     tools/flash.sh          # update over USB
     tools/preview.sh        # draw every layout with sample data in build/preview/
 
-To add a layout, write `firmware/layout_<id>.cpp`, declare it in `firmware/layouts.h` and add
-one line to `LAYOUT_LIST` in `firmware/layout_logic.h`; the settings page lists it itself.
-Then run `tools/preview.sh` to make its thumbnail (`firmware/layout_previews.h`).
+To add a layout, follow [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The scripts run on macOS (Apple Silicon); `setup.sh` and `build.sh` also run on x86-64
-Linux. On Linux, the build also needs pyserial installed for the system `python3`
+The scripts run on macOS (Apple Silicon); `setup.sh`, `build.sh` and `preview.sh` also run
+on x86-64 Linux. On Linux, the build also needs pyserial installed for the system `python3`
 (`pip install pyserial==3.5`), because core 2.0.17 runs `esptool.py` with it.
 `flash.sh` is macOS only. The Arduino IDE can't build this firmware, because `build.sh`
 generates a file it needs.
@@ -226,6 +224,9 @@ See the [quick start guide](docs/QUICKSTART.md) for battery life and the battery
     tests/      host tests
     app/        setup app
     docs/       quick start guide and design documents
+
+See the [long-term code quality and maintainability plan](docs/superpowers/plans/2026-12-27-code-quality-and-maintainability.md)
+for improvement priorities, dependencies and completion criteria.
 
 ## Credits
 

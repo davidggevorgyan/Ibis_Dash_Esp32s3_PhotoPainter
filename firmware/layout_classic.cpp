@@ -1,15 +1,9 @@
 // The original screen: red header bar, progress bar, three columns and the latest activity.
 #include <GxEPD2.h>
 
+#include "draw_helpers.h"
 #include "layouts.h"
 #include "screen_fonts.h"
-
-static const char *sportName(const std::string &sport) {
-  for (const char *name : {"Run", "Ride", "Swim", "Hike", "Walk"}) {
-    if (sport == name) return name;
-  }
-  return nullptr;
-}
 
 static void drawRoute(Adafruit_GFX &gfx, const std::vector<Point> &pts, int areaX, int areaY, int areaW, int areaH) {
   if (pts.size() < 2) return;
@@ -93,7 +87,7 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
   float pct = (data.goalKm > 0) ? (data.km / data.goalKm) : 0;
   if (pct < 0) pct = 0;
   bool goalExceeded = overGoal(data.km, data.goalKm);
-  float displayPct = (pct > 1.0f) ? 1.0f : pct;
+  float displayPct = progressDone(data.km, data.goalKm);
 
   gfx.fillScreen(GxEPD_WHITE);
 
@@ -111,7 +105,8 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
 
   // ===== HEADER =====
   gfx.fillRect(0, 0, W, headerH, accent);
-  const char *header = data.classicHeader.c_str();
+  const std::string fitted = fittedText(FreeSansBold24pt7b, data.classicHeader, W - 2 * margin);
+  const char *header = fitted.c_str();
   int headerWidth = textWidth(gfx, FreeSansBold24pt7b, header);
   print(gfx, FreeSansBold24pt7b, GxEPD_WHITE, (W - headerWidth) / 2, 48, header);
 
@@ -135,13 +130,13 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
   if (fillW > 0) gfx.fillRect(barX + 2, barY + 2, fillW, barH - 4, GxEPD_GREEN);
 
   // The black line is the goal once passed, before that where the fill should reach today.
-  const float tick = goalExceeded ? 1 / pct : data.target;
+  const float tick = progressTick(data.km, data.goalKm, data.target);
   if (goalExceeded) {
     const int goalX = barX + 2 + (int)((barW - 4) * tick);
     gfx.fillRect(goalX, barY + 2, barX + barW - 2 - goalX, barH - 4, GxEPD_BLUE);
   }
-  if (data.goalKm > 0 && tick >= 0) {
-    const int targetX = barX + 2 + (int)((barW - 4) * (tick > 1 ? 1 : tick));
+  if (tick >= 0) {
+    const int targetX = barX + 2 + (int)((barW - 4) * tick);
     gfx.fillRect(targetX - 1, barY - 5, 3, barH + 10, GxEPD_BLACK);
   }
 
@@ -166,7 +161,7 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
   int x2 = margin + colW + colGap;
   int x3 = margin + 2 * (colW + colGap);
 
-  std::string activities = sportName(data.sport) ? upperCase(data.sport) + "S" : "ACTIVITIES";
+  std::string activities = activitiesLabel(data.sport);
   print(gfx, heading, accent, x1 + innerPad, runsLabelY, activities.c_str());
   print(gfx, value, GxEPD_BLACK, x1 + innerPad, runsValueY, std::to_string(data.count).c_str());
 
@@ -190,7 +185,7 @@ void drawClassic(Adafruit_GFX &gfx, const DashboardData &data) {
   int latestLabelY = runsValueY + sectionGap;
   int latestW = colW * 2 + colGap;
 
-  std::string latest = "LATEST " + (sportName(data.sport) ? upperCase(data.sport) : data.sport);
+  std::string latest = "LATEST " + (knownSport(data.sport) ? upperCase(data.sport) : data.sport);
   print(gfx, heading, accent, margin + innerPad, latestLabelY, latest.c_str());
 
   int dateNameY = latestLabelY + labelToValue;

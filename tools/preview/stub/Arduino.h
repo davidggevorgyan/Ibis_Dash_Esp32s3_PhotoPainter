@@ -1,5 +1,7 @@
 // Host stand-in for Arduino.h: just enough for Adafruit GFX and the layouts.
 #pragma once
+#include <math.h>
+
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>

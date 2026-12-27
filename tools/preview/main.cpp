@@ -1,7 +1,10 @@
-// Draws every layout with sample data into <out dir>/<id>.ppm.
+// Draws every layout with sample data into <out dir>/<id>.ppm and cases/<id>-<case>.ppm.
+#include <GxEPD2.h>
+
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "dashboard.h"
 #include "layout_logic.h"
@@ -29,8 +32,7 @@ class Canvas : public Adafruit_GFX {
   uint16_t pixels[800 * 480];
 };
 
-int main(int argc, char **argv) {
-  if (argc != 2) return 1;
+static DashboardData typical() {
   DashboardData data;
   data.title = dashboardTitle("", 0, 2026, 12, 52);
   data.classicHeader = classicTitle("", "Alex", 0, 2026, 12, 52);
@@ -48,10 +50,57 @@ int main(int argc, char **argv) {
     float a = i * 6.2831853f / 120, r = 1 + 0.18f * sinf(5 * a);
     data.route.push_back({52.0f + 0.01f * r * sinf(a), 4.0f + 0.016f * r * cosf(a)});
   }
+  return data;
+}
 
-  for (const LayoutInfo &layout : LAYOUTS) {
-    static Canvas canvas;
-    dashboardDraw(canvas, data, layout.id);
-    canvas.save(std::string(argv[1]) + "/" + layout.id + ".ppm");
+struct Case {
+  const char *suffix;  // "" is the typical screen, also used as the settings thumbnail
+  DashboardData data;
+};
+
+static std::vector<Case> cases() {
+  DashboardData passed = typical();
+  passed.km = 2520;
+
+  DashboardData empty = typical();
+  empty.title = dashboardTitle("", 0, 0, 0, 0);
+  empty.km = empty.hours = empty.lastKm = 0;
+  empty.count = empty.lastSeconds = 0;
+  empty.target = -1;
+  empty.date = "";
+  empty.note = "No activities yet";
+  empty.route.clear();
+
+  DashboardData longText = typical();
+  const char *title = "Sunday long rides around the whole lake and back again";
+  longText.title = dashboardTitle(title, 0, 2026, 12, 52);
+  longText.classicHeader = title;
+  longText.sport = "Ride";
+  longText.km = 12345.6f;
+  longText.goalKm = 10000;
+  longText.hours = 1234.5f;
+  longText.count = 999;
+  longText.lastKm = 212.4f;
+  longText.lastSeconds = 38000;
+  longText.lastSpeedKph = 20.1f;
+
+  DashboardData low = typical();
+  low.lowBattery = true;
+  low.status = "Battery: 12%";
+  low.statusColor = GxEPD_RED;
+
+  return {{"", typical()}, {"goal_passed", passed}, {"empty", empty}, {"long_text", longText}, {"low_battery", low}};
+}
+
+int main(int argc, char **argv) {
+  if (argc != 2) return 1;
+  const std::string out = argv[1];
+  static Canvas canvas;
+  for (const Case &c : cases()) {
+    for (const LayoutInfo &layout : LAYOUTS) {
+      dashboardDraw(canvas, c.data, layout.id);
+      const std::string suffix = c.suffix;
+      canvas.save(suffix.empty() ? out + "/" + layout.id + ".ppm" : out + "/cases/" + layout.id + "-" + suffix + ".ppm");
+    }
   }
 }

@@ -1,6 +1,8 @@
 #pragma once
 #include "dashboard.h"
+#include "layout_logic.h"
 
 // Each layout only draws, so it can run once per page of the display buffer.
-void drawClassic(Adafruit_GFX &gfx, const DashboardData &data);
-void drawEditorial(Adafruit_GFX &gfx, const DashboardData &data);
+#define LAYOUT_DECLARE(id, name, draw) void draw(Adafruit_GFX &gfx, const DashboardData &data);
+LAYOUT_LIST(LAYOUT_DECLARE)
+#undef LAYOUT_DECLARE

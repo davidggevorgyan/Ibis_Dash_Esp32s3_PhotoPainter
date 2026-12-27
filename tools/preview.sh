@@ -6,13 +6,14 @@ source "$(dirname "$0")/env.sh"
 
 OUT="$ROOT/build/preview"
 GFX="$TOOLS/user/libraries/Adafruit_GFX_Library"
-mkdir -p "$OUT"
-rm -f "$OUT"/*.ppm "$OUT"/*.png
+rm -rf "$OUT"
+mkdir -p "$OUT/cases"
 
 c++ -std=c++17 -w -DARDUINO=100 -I"$ROOT/tools/preview/stub" -I"$GFX" -I"$ROOT/firmware" \
-  "$ROOT/tools/preview/main.cpp" "$ROOT"/firmware/dashboard.cpp "$ROOT"/firmware/layout_*.cpp \
+  "$ROOT/tools/preview/main.cpp" "$ROOT"/firmware/dashboard.cpp "$ROOT"/firmware/dashboard_fonts.cpp "$ROOT"/firmware/draw_helpers.cpp "$ROOT"/firmware/layout_*.cpp \
   "$GFX/Adafruit_GFX.cpp" -o "$OUT/render"
 "$OUT/render" "$OUT"
 rm "$OUT/render"
 python3 "$ROOT/tools/preview/encode.py" "$OUT" "$ROOT/firmware/layout_previews.h"
 ls "$OUT"
+ls "$OUT/cases"

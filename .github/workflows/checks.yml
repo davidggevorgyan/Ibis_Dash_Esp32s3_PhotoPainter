@@ -1,0 +1,27 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyserial==3.5   # needed by the core's esptool.py
+      - run: tests/run.sh
+      - run: tools/setup.sh
+      - run: tools/preview.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layout-previews
+          path: build/preview
+      - run: tools/build.sh
