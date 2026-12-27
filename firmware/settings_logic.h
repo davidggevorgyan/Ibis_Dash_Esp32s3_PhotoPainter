@@ -87,7 +87,13 @@ inline bool validNumbers(float goal, int refreshHours, int trackPeriod) {
 static const size_t MAX_REQUEST_HEAD = 4096;
 static const size_t MAX_REQUEST_BODY = 2048;
 
-enum RequestState { REQUEST_INCOMPLETE, REQUEST_READY, REQUEST_TOO_LARGE, REQUEST_BAD };
+static const size_t MAX_UPLOAD_BODY = 0x300000;  // one app slot
+
+enum RequestState { REQUEST_INCOMPLETE, REQUEST_READY, REQUEST_UPLOAD, REQUEST_TOO_LARGE, REQUEST_BAD };
+
+struct RequestSize {
+  size_t head, body;
+};
 
 inline std::string lowercase(std::string s) {
   for (char &c : s) c = std::tolower((unsigned char)c);
@@ -96,12 +102,16 @@ inline std::string lowercase(std::string s) {
 
 // Judges the buffered start of an HTTP request before the web server library parses it:
 // the library itself reads any amount of data and blocks until it arrives.
-inline RequestState requestState(const char *data, size_t length) {
+// REQUEST_UPLOAD: the head of a firmware upload is complete; its body may be large and
+// must not be read before the sender has been checked.
+inline RequestState requestState(const char *data, size_t length, RequestSize *size = nullptr) {
   const std::string s(data, length);
   const size_t end = s.find("\r\n\r\n");
   if (end == std::string::npos) return length >= MAX_REQUEST_HEAD ? REQUEST_TOO_LARGE : REQUEST_INCOMPLETE;
   if (end + 4 > MAX_REQUEST_HEAD) return REQUEST_TOO_LARGE;
 
+  const bool upload = s.compare(0, 33, "POST /api/update/upload HTTP/1.1\r") == 0;
+  const size_t limit = upload ? MAX_UPLOAD_BODY : MAX_REQUEST_BODY;
   size_t body = 0;
   bool hasLength = false;
   for (size_t at = 0; at <= end;) {
@@ -126,13 +136,27 @@ inline RequestState requestState(const char *data, size_t length) {
         hasLength = true;
         for (char c : value) {
           body = body * 10 + (c - '0');
-          if (body > MAX_REQUEST_BODY) return REQUEST_TOO_LARGE;
+          if (body > limit) return REQUEST_TOO_LARGE;
         }
       }
     }
     at = next + 2;
   }
+  if (size) *size = {end + 4, body};
+  if (upload) return body > 0 ? REQUEST_UPLOAD : REQUEST_BAD;
   return length >= end + 4 + body ? REQUEST_READY : REQUEST_INCOMPLETE;
+}
+
+// The first header of that name (given in lower case) in a request head, or "".
+inline std::string headerValue(const std::string &head, const std::string &name) {
+  for (size_t at = head.find("\r\n"); at != std::string::npos; at = head.find("\r\n", at + 2)) {
+    const size_t start = at + 2;
+    const size_t colon = start + name.size();
+    if (colon < head.size() && head[colon] == ':' && lowercase(head.substr(start, name.size())) == name) {
+      return trimmed(head.substr(colon + 1, head.find("\r\n", colon) - colon - 1));
+    }
+  }
+  return "";
 }
 
 // The frame's own names only, so another website cannot reach it under a name of its own.

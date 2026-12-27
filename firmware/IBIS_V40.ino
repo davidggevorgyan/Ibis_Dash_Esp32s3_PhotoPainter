@@ -1903,6 +1903,10 @@ bool fetchStravaDataWithValidation() {
   return dataValid;
 }
 
+bool updatePowerOk() {
+  return PMU.isVbusIn() || PMU.getBatteryPercent() >= 40;
+}
+
 void checkForUpdate() {
   if (!otaEnabled()) return;
   connectWiFi();

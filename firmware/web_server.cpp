@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include <ESPmDNS.h>
 #include <HTTPClient.h>
+#include <Update.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -22,6 +23,57 @@ extern USBCDC USBSerial;
 static const unsigned long REQUEST_WAIT_MS = 5000;
 static const unsigned long REFRESH_DELAY_MS = 5000;
 static const unsigned long WIFI_DELAY_MS = 1000;
+static const unsigned long UPLOAD_STALL_MS = 10000;
+static const unsigned long UPLOAD_LIMIT_MS = 3UL * 60 * 1000;
+
+// Why an upload cannot be accepted now, or null.
+static const char *uploadProblem() {
+  // A new version is only kept if it can join Wi-Fi and reach GitHub.
+  if (hotspotRunning()) return "Connect the frame to Wi-Fi first";
+  if (!updatePowerOk()) return "Charge the battery to 40% or plug in USB first";
+  return nullptr;
+}
+
+// Writes the body into the other app slot and selects it; the running firmware is kept on
+// any error. `buffer` already holds the first `have` bytes. A refused file is still read to
+// the end, so that the answer is not lost. Returns null or a message for the user.
+// Nothing else in the loop runs meanwhile, so the frame cannot go to sleep half way.
+static const char *receiveFirmware(WiFiClient &client, uint8_t *buffer, size_t capacity, size_t have, size_t size) {
+  const char *problem = nullptr;
+  size_t received = 0;
+  const unsigned long started = millis();
+  unsigned long lastData = started;
+  while (received < size && millis() - started < UPLOAD_LIMIT_MS) {
+    esp_task_wdt_reset();
+    if (have == 0) {
+      const int waiting = client.available();
+      const int got = waiting > 0 ? client.read(buffer, min((size_t)waiting, capacity)) : 0;
+      if (got <= 0) {
+        if (!client.connected() || millis() - lastData > UPLOAD_STALL_MS) break;
+        delay(10);
+        continue;
+      }
+      have = got;
+    }
+    const size_t count = min(have, size - received);
+    if (received == 0) {
+      if (buffer[0] != 0xE9) {
+        problem = "That is not a firmware file";
+      } else if (!Update.begin(size)) {
+        problem = "The frame cannot take this file";
+      }
+    }
+    if (!problem && Update.write(buffer, count) != count) problem = "Could not write the firmware";
+    received += count;
+    have = 0;
+    lastData = millis();
+  }
+  if (received < size) problem = "The upload was interrupted";
+  // end() verifies the whole image before it switches slots.
+  if (!problem && !Update.end()) problem = "The firmware file is damaged";
+  if (problem) Update.abort();
+  return problem;
+}
 
 // Hands the library a request that has already been received and checked.
 class BufferedRequest : public WiFiClient {
@@ -64,7 +116,8 @@ public:
       if (got > 0) request.length += got;
     }
 
-    switch (requestState(request.data, request.length)) {
+    RequestSize size;
+    switch (requestState(request.data, request.length, &size)) {
       case REQUEST_INCOMPLETE: {
         // Browsers open spare connections; an idle one must not hold up a real one.
         bool idle = request.length == 0 && millis() - started > 200 && _server.hasClient();
@@ -73,6 +126,7 @@ public:
       }
       case REQUEST_TOO_LARGE: refuse("413 Payload Too Large"); return;
       case REQUEST_BAD: refuse("400 Bad Request"); return;
+      case REQUEST_UPLOAD: upload(size); return;
       case REQUEST_READY: break;
     }
 
@@ -91,8 +145,51 @@ public:
   }
 
 private:
-  void refuse(const char *status) {
-    _currentClient.printf("HTTP/1.1 %s\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", status);
+  void answer(const char *status, const char *json) {
+    _currentClient.printf("HTTP/1.1 %s\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n"
+                          "Content-Length: %u\r\nConnection: close\r\n\r\n%s",
+                          status, strlen(json), json);
+  }
+
+  // The route's checks happen here, before any of the body is taken. WebServer never
+  // sees this request: its multipart reader has no size or time limits.
+  void upload(const RequestSize &size) {
+    const std::string head(request.data, size.head);
+    const std::string host = headerValue(head, "host");
+    if (!hostAllowed(host, WiFi.localIP().toString().c_str()) ||
+        !originAllowed(headerValue(head, "origin"), host)) {
+      return refuse("403 Forbidden", "{\"error\":\"Forbidden\"}");
+    }
+    if (!authSessionValid(cookieValue(headerValue(head, "cookie"), "ibis").c_str())) {
+      return refuse("401 Unauthorized", "{\"error\":\"Not logged in\"}");
+    }
+    char json[100];
+    const char *problem = uploadProblem();
+    if (problem) {
+      snprintf(json, sizeof(json), "{\"error\":\"%s\"}", problem);
+      return refuse("409 Conflict", json);
+    }
+
+    USBSerial.printf("[web] firmware upload, %u bytes\n", size.body);
+    const size_t have = request.length - size.head;
+    memmove(request.data, request.data + size.head, have);
+    _currentClient.setTimeout(HTTP_MAX_SEND_WAIT / 1000);
+    problem = receiveFirmware(_currentClient, (uint8_t *)request.data, sizeof(request.data), have, size.body);
+    if (problem) {
+      USBSerial.printf("[web] upload refused: %s (%s)\n", problem, Update.errorString());
+      snprintf(json, sizeof(json), "{\"error\":\"%s\"}", problem);
+      answer("400 Bad Request", json);
+      return drop();
+    }
+    USBSerial.println("[web] upload complete, restarting into it");
+    answer("200 OK", "{\"ok\":true}");
+    drop();
+    delay(1000);
+    ESP.restart();
+  }
+
+  void refuse(const char *status, const char *json = "") {
+    answer(status, json);
     // Closing with unread data resets the connection and can lose the answer.
     uint8_t unread[256];
     for (int i = 0; i < 64 && _currentClient.available() > 0; i++) _currentClient.read(unread, sizeof(unread));
@@ -363,6 +460,13 @@ static void postUpdateCheck() {
   replyOk();
 }
 
+// The page asks this first: a refusal sent while the file is still arriving can get lost.
+static void getUpload() {
+  const char *problem = uploadProblem();
+  if (problem) return fail(409, problem);
+  replyOk();
+}
+
 static void postPassword() {
   if (lockedOut()) return;
   const String password = server.arg("password");
@@ -395,6 +499,7 @@ static void addRoutes() {
   route("/api/strava/url", HTTP_GET, getStravaUrl, true);
   route("/api/strava/code", HTTP_POST, postStravaCode, true);
   route("/api/update/check", HTTP_POST, postUpdateCheck, true);
+  route("/api/update/upload", HTTP_GET, getUpload, true);  // the POST is FrameServer::upload
   route("/api/password", HTTP_POST, postPassword, true);
   server.onNotFound([]() {
     if (allowed()) fail(404, "Not found");

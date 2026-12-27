@@ -50,6 +50,10 @@ after two failures. A build made without a version number never updates itself.
 While plugged in, the frame checks when it refreshes (BOOT button) or on the serial
 command `OTA_CHECK`.
 
+You can also upload an `ibis.bin` on the settings page, while the frame is on your Wi-Fi
+and on USB power or at least 40% battery. It is tried and rolled back in the same way. Only
+upload firmware built from this project.
+
 The frame updates from the repository set in `firmware/ota_update.h` (`OTA_REPO`). If you
 fork this project, change it to your fork.
 

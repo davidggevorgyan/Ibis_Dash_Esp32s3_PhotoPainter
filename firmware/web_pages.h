@@ -86,6 +86,11 @@ a{color:#c4320a}
 <h2>Firmware</h2>
 <p>Version <span id="version"></span></p>
 <button id="update">Check for update now</button>
+<form id="upload">
+<label for="firmware">Or upload a firmware file (ibis.bin)</label>
+<input id="firmware" type="file" accept=".bin" required>
+<button>Upload firmware</button>
+</form>
 <button id="logout">Log out</button>
 </div>
 
@@ -101,7 +106,7 @@ function say(text) {
 
 async function api(method, path, data) {
   const options = {method, credentials: 'same-origin'};
-  if (data) options.body = new URLSearchParams(data);
+  if (data) options.body = data instanceof Blob ? data : new URLSearchParams(data);
   let response;
   try {
     response = await fetch(path, options);
@@ -225,6 +230,21 @@ on('change', 'submit', async () => {
 on('update', 'click', async () => {
   await api('POST', '/api/update/check', {});
   say('Checking. If there is a newer version the frame installs it and restarts.');
+});
+on('upload', 'submit', async () => {
+  const file = $('firmware').files[0];
+  if (file.size > 3145728) throw new Error('That file is too big to be firmware.');
+  const button = $('upload').querySelector('button');
+  button.disabled = true;
+  try {
+    await api('GET', '/api/update/upload');
+    say('Uploading... keep this page open and the frame powered.');
+    await api('POST', '/api/update/upload', file);
+    $('upload').reset();
+    say('Uploaded. The frame restarts and tries the new version; if that cannot join Wi-Fi and reach GitHub, the old one comes back.');
+  } finally {
+    button.disabled = false;
+  }
 });
 on('logout', 'click', async () => {
   await api('POST', '/api/logout', {});

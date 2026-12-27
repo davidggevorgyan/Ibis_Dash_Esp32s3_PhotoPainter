@@ -66,6 +66,24 @@ int main() {
   assert(state("GET / HTTP/1.1\r\nA: b\nContent-Length: 9\r\n\r\n") == REQUEST_BAD);
   assert(state(std::string(MAX_REQUEST_HEAD, 'a')) == REQUEST_TOO_LARGE);
 
+  // Only the upload route may announce a large body, and it is judged before the body arrives.
+  const std::string upload = "POST /api/update/upload HTTP/1.1\r\n";
+  RequestSize size;
+  const std::string head = upload + "Content-Length: 1000000\r\n\r\n";
+  assert(requestState((head + "ab").data(), head.size() + 2, &size) == REQUEST_UPLOAD);
+  assert(size.head == head.size() && size.body == 1000000);
+  assert(state(upload + "Content-Length: 1000000\r\n") == REQUEST_INCOMPLETE);
+  assert(state(upload + "Content-Length: 3145728\r\n\r\n") == REQUEST_UPLOAD);
+  assert(state(upload + "Content-Length: 3145729\r\n\r\n") == REQUEST_TOO_LARGE);
+  assert(state(upload + "\r\n") == REQUEST_BAD);
+  assert(state(upload + "Content-Length: 9\r\nTransfer-Encoding: chunked\r\n\r\n") == REQUEST_BAD);
+  assert(state("POST /api/update/uploads HTTP/1.1\r\nContent-Length: 2049\r\n\r\n") == REQUEST_TOO_LARGE);
+  assert(state("POST /api/settings HTTP/1.1\r\nContent-Length: 2049\r\n\r\n") == REQUEST_TOO_LARGE);
+
+  assert(headerValue("GET / HTTP/1.1\r\nHOST:  ibis.local \r\n\r\n", "host") == "ibis.local");
+  assert(headerValue("GET / HTTP/1.1\r\nX-Host: a\r\nCookie: ibis=1\r\n\r\n", "host") == "");
+  assert(headerValue("GET / HTTP/1.1\r\nX-Host: a\r\nCookie: ibis=1\r\n\r\n", "cookie") == "ibis=1");
+
   assert(hostAllowed("ibis.local", "10.0.0.5"));
   assert(hostAllowed("IBIS.local:80", "10.0.0.5"));
   assert(hostAllowed("10.0.0.5", "10.0.0.5"));
