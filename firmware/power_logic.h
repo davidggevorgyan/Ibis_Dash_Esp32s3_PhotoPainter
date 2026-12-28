@@ -30,6 +30,16 @@ inline uint64_t sleepMicros(bool configured, int refreshHours) {
   return hours * 3600ULL * 1000000ULL;
 }
 
+// Asks for one redraw per plug-in when the charger finishes and the screen does not say so.
+struct ChargeMonitor {
+  bool reported = false;
+
+  bool check(bool chargeDone, bool screenSaysCharged) {
+    if (!chargeDone || screenSaysCharged || reported) return false;
+    return reported = true;
+  }
+};
+
 // Counts the checks without USB, so that one glitch does not put the frame to sleep.
 struct UsbMonitor {
   static const int LIMIT = 10;

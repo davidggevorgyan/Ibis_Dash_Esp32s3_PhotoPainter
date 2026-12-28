@@ -47,7 +47,7 @@ Your Strava stats will appear on the display.
 
 - **Blue headers** = Low battery (charge soon!)
 - **Red "Battery: X%"** = Battery percentage when low
-- **"Charged: 100%"** = Fully charged on USB
+- **"Charged: 100%"** = Fully charged on USB (the screen redraws once when charging finishes)
 
 ---
 

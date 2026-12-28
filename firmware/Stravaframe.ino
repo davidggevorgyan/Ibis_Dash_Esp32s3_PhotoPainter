@@ -185,6 +185,7 @@ RTC_DATA_ATTR int    lastDrawnActivitiesCount = -1;
 RTC_DATA_ATTR size_t lastDrawnNumbers         = 0;   // hash of the goal and the chosen stats as shown
 RTC_DATA_ATTR long   lastDrawnDay             = -1;  // days since 1970; the target line moves daily
 RTC_DATA_ATTR size_t lastDrawnTitle           = 0;   // hash; a renamed activity changes the header
+RTC_DATA_ATTR bool   lastDrawnCharged         = false;
 
 
 // =============================================================================
@@ -244,6 +245,7 @@ float batteryPercentage = 0.0;
 float batteryVoltage = 0.0;
 bool lowBatteryMode = false;
 bool isCharging = false;
+bool chargeDone = false;     // the charger reports a full battery
 String lastUpdateDate = "";  // e.g. "2026-01-02"
 unsigned long lastDisplayRefresh = 0;
 unsigned long lastStravaCheck = 0;
@@ -514,6 +516,7 @@ void printBatteryStatus() {
   // Check charging status - isCharging returns true when actively charging
   // When battery is full and USB connected, isCharging will be false
   isCharging = PMU.isCharging();
+  chargeDone = isUsbConnected && PMU.getChargerStatus() == XPOWERS_AXP2101_CHG_DONE_STATE;
   
   // Battery percentage based on voltage
   if (isUsbConnected) {
@@ -542,6 +545,8 @@ void printBatteryStatus() {
     else batteryPercentage = 5;
   }
   
+  if (chargeDone) batteryPercentage = 100;
+  
   // CRITICAL FIX: NEVER enable low battery mode when USB connected
   if (isUsbConnected || USBSerial) {
     lowBatteryMode = false;
@@ -558,7 +563,7 @@ void printBatteryStatus() {
   if (isUsbConnected) {
     if (isCharging) {
       USBSerial.print(" [CHARGING]");
-    } else if (batteryPercentage >= 95) {
+    } else if (chargeDone || batteryPercentage >= 95) {
       USBSerial.print(" [CHARGED]");
     } else {
       USBSerial.print(" [USB]");
@@ -1317,7 +1322,7 @@ DashboardData dashboardData(const Settings &s) {
   if (lowBatteryMode) {
     snprintf(status, sizeof(status), "Battery: %.0f%%", batteryPercentage);
     data.statusColor = GxEPD_RED;
-  } else if (isUsbConnected && batteryPercentage >= 100) {
+  } else if (isUsbConnected && !isCharging && batteryPercentage >= 100) {
     snprintf(status, sizeof(status), "Charged: 100%%");
     data.statusColor = GxEPD_GREEN;
   } else if (isUsbConnected) {
@@ -1390,6 +1395,7 @@ void drawDashboard() {
   
   // ── Record snapshot so we can detect future changes ─────────────────────
   recordDrawnSnapshot();
+  lastDrawnCharged = data.statusColor == GxEPD_GREEN;
   qrOnScreen = false;
   
   USBSerial.println("Dashboard update complete!");
@@ -2110,6 +2116,7 @@ void loop() {
   static unsigned long lastBatteryCheck = 0;
   static unsigned long lastUsbCheck = 0;
   static UsbMonitor usb;
+  static ChargeMonitor charge;
   
   feedWatchdog();
   
@@ -2259,6 +2266,12 @@ void loop() {
   if (currentMillis - lastBatteryCheck >= 30000) {
     printBatteryStatus();
     lastBatteryCheck = currentMillis;
+    
+    const bool dashboardShown = lastDrawnActivitiesCount >= 0 && !settingsPageOpen && !hotspotRunning();
+    if (usb.misses == 0 && dashboardShown && charge.check(chargeDone, lastDrawnCharged)) {
+      USBSerial.println("\n>>> Charging complete <<<");
+      drawDashboard();
+    }
   }
   
   delay(webRunning() ? 10 : 100);

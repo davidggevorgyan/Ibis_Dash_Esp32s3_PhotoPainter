@@ -31,5 +31,12 @@ int main() {
   usb.check(false, false);
   assert(!usb.check(false, true) && usb.misses == 0);  // the settings page has its own timeout
 
+  // One redraw when the charger finishes, unless the screen already says so.
+  ChargeMonitor charge;
+  assert(!charge.check(false, false));
+  assert(!charge.check(true, true));
+  assert(charge.check(true, false));
+  assert(!charge.check(true, false));  // a failed draw or a top-up must not redraw again
+
   std::puts("power logic: all tests passed");
 }
