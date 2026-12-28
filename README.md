@@ -57,7 +57,8 @@ as you get closer.
 
 - Waveshare ESP32-S3-PhotoPainter (7.3" colour e-paper) with a LiPo battery and USB-C cable
 - A Strava account with a Strava subscription (Strava requires it to create an API app)
-- A Mac with Apple Silicon for installing over USB (no Arduino IDE or Rosetta needed)
+- A Mac with Apple Silicon or a 64-bit Windows PC for installing over USB (no Arduino IDE
+  or Rosetta needed)
 - A 2.4 GHz Wi-Fi network
 
 ## Setting up a new frame
@@ -97,6 +98,27 @@ these steps replace it.
 
 If the script can't find the frame or can't connect, unplug it, hold **BOOT** while you
 plug it back in, release, and run `tools/flash.sh --full` again.
+
+### From Windows
+
+**Not tested:** nobody has installed a frame from a real Windows PC with this script yet.
+Only the build step is checked automatically. Please
+[report](https://github.com/davidggevorgyan/Stravaframe/issues) how it goes.
+
+It needs 64-bit Windows 10 or 11 and nothing installed beforehand.
+
+1. Plug the frame into your PC with a USB-C data cable and turn it on.
+2. In PowerShell, download the install script and run it. It downloads the latest release
+   and the build tools into `C:\stravaframe`, builds the firmware and installs it. The first
+   run is large and slow.
+
+       curl.exe -fsSLO https://raw.githubusercontent.com/davidggevorgyan/Stravaframe/main/tools/install.ps1
+       powershell -ExecutionPolicy Bypass -File install.ps1
+
+3. Wait for the screen to say **Stravaframe setup**, then continue below.
+
+If the script can't find the frame or can't connect, unplug it, hold **BOOT** while you
+plug it back in, release, and run the script again.
 
 To go back to Waveshare's firmware, write the image from the `03_Firmware` folder of
 [waveshareteam/ESP32-S3-PhotoPainter](https://github.com/waveshareteam/ESP32-S3-PhotoPainter)
@@ -211,7 +233,7 @@ To add a layout, follow [CONTRIBUTING.md](CONTRIBUTING.md).
 The scripts run on macOS (Apple Silicon); `setup.sh`, `build.sh` and `preview.sh` also run
 on x86-64 Linux. On Linux, the build also needs pyserial installed for the system `python3`
 (`pip install pyserial==3.5`), because core 2.0.17 runs `esptool.py` with it.
-`flash.sh` is macOS only. The Arduino IDE can't build this firmware, because `build.sh`
+`flash.sh` is macOS only; on Windows use `tools/install.ps1`. The Arduino IDE can't build this firmware, because `build.sh`
 generates a file it needs.
 
 Publishing a release tagged `vX.Y.Z` builds the firmware and attaches it. After each

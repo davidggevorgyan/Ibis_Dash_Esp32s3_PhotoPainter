@@ -9,6 +9,13 @@ permissions:
   contents: read
 
 jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Windows PowerShell 5.1, which is what users have. Flashing needs a real frame.
+      - run: powershell -ExecutionPolicy Bypass -File tools/install.ps1 -Source . -BuildOnly
+
   build:
     runs-on: ubuntu-24.04
     steps:
