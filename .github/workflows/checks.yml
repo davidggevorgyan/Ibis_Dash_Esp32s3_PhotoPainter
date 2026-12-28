@@ -12,22 +12,22 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Windows PowerShell 5.1, which is what users have. Flashing needs a real frame.
       - run: powershell -ExecutionPolicy Bypass -File tools/install.ps1 -Source . -BuildOnly
 
   build:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install pyserial==3.5   # needed by the core's esptool.py
       - run: tests/run.sh
       - run: tools/setup.sh
       - run: tools/preview.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: layout-previews
           path: build/preview
