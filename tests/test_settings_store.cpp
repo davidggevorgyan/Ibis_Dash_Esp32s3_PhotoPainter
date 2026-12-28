@@ -21,7 +21,13 @@ int main() {
   assert(s.sport == "Ride" && s.title == "My year" && s.units == "mi" && s.layout == "filled");
   assert(s.goal == 2414.02f && s.refreshHours == 6 && s.trackPeriod == 1);
   assert(s.goalType == "distance" && s.periodStats == "count,time" && s.latestStats == "distance,pace,duration");
-  assert(s.dateFormat == "dmy");
+  assert(s.dateFormat == "dmy" && s.timezone == "");
+
+  s.timezone = "Asia/Yerevan";
+  assert(settingsSave(s) == "" && settingsLoad().timezone == "Asia/Yerevan");
+  s.timezone = "Mars/Olympus";
+  assert(settingsSave(s) != "" && settingsLoad().timezone == "Asia/Yerevan");
+  s = settingsLoad();
 
   // Each goal type keeps its own goal.
   s.goalType = "elevation";
@@ -72,7 +78,8 @@ int main() {
   assert(!settingsChangeScreen(page, saved));
   for (String Settings::*field : {&Settings::title, &Settings::sport, &Settings::clientId, &Settings::clientSecret,
                                   &Settings::refreshToken, &Settings::goalType, &Settings::periodStats,
-                                  &Settings::latestStats, &Settings::units, &Settings::layout, &Settings::dateFormat}) {
+                                  &Settings::latestStats, &Settings::units, &Settings::layout, &Settings::dateFormat,
+                                  &Settings::timezone}) {
     Settings edited = page;
     edited.*field = "new";
     assert(settingsChangeScreen(edited, saved));

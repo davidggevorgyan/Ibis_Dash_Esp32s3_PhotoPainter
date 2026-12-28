@@ -16,6 +16,7 @@ struct Settings {
   int trackPeriod;
   String layout;         // id from layout_logic.h
   String dateFormat;     // id from dashboard_logic.h
+  String timezone;       // name from timezones.h, or "" for UTC
 };
 
 Settings settingsLoad();

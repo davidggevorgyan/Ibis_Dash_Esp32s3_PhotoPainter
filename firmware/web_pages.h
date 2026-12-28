@@ -156,6 +156,7 @@ dialog>div{padding:22px}
 <select id="units"><option value="km">Kilometres</option><option value="mi">Miles</option></select></div>
 <div><label for="dateFormat">Date format</label><select id="dateFormat"></select></div>
 <div><label for="refreshHours">Refresh every (hours)</label><input id="refreshHours" type="number" min="1" max="168" required></div>
+<div><label for="timezone">Time zone</label><select id="timezone"></select></div>
 <p class="help wide">A longer refresh interval helps your battery go further.</p>
 </div>
 </details>
@@ -240,7 +241,7 @@ const wait = ms => new Promise(done => setTimeout(done, ms));
 // What Save sends, under the names of the API. Goals are kept in km, hours, activities and metres,
 // so that switching units never changes them.
 const NAMES = ['title','sport','goalType','goal','goalTime','goalCount','goalElev','periodStats','latestStats',
-  'units','refreshHours','trackPeriod','layout','dateFormat'];
+  'units','refreshHours','trackPeriod','layout','dateFormat','timezone'];
 const GOALS = {
   distance: {name: 'goal', max: 100000},
   time: {name: 'goalTime', max: 8784},
@@ -312,7 +313,7 @@ function showGoal() {
 // Shows `now` everywhere but in the field being typed in, then asks for a new picture.
 function update(delay = 0) {
   const typing = document.activeElement;
-  for (const name of ['title','sport','units','refreshHours','trackPeriod','dateFormat']) {
+  for (const name of ['title','sport','units','refreshHours','trackPeriod','dateFormat','timezone']) {
     if ($(name) !== typing || typing.tagName === 'SELECT') $(name).value = now[name];
   }
   setOptions($('goalType'), Object.entries({
@@ -329,7 +330,8 @@ function update(delay = 0) {
   $('layoutName').textContent = info.layouts.find(layout => layout.id === now.layout).name;
   for (const button of $('layouts').children) button.setAttribute('aria-pressed', button.value === now.layout);
   $('moreNow').textContent = (miles() ? 'Miles' : 'Kilometres') + ', ' + $('dateFormat').selectedOptions[0].text +
-    ', every ' + (+now.refreshHours === 1 ? 'hour' : now.refreshHours + ' hours');
+    ', every ' + (+now.refreshHours === 1 ? 'hour' : now.refreshHours + ' hours') +
+    ', ' + (now.timezone || 'UTC').split('/').pop().replaceAll('_', ' ') + ' time';
   $('unsaved').hidden = !Object.keys(changes()).length;
   if (!$('unsaved').hidden && [SAVED, REDRAWING].includes($('msg').textContent)) say('');
   clearTimeout(update.timer);
@@ -355,7 +357,7 @@ async function preview(force, quiet) {
     drawAgain = true;
     return;
   }
-  const {refreshHours, ...wanted} = changes();
+  const {refreshHours, timezone, ...wanted} = changes();  // neither shows on the preview
   const query = new URLSearchParams(wanted).toString();
   const current = saves + query + now.layout;
   if (!force && current === drawn) return;
@@ -553,6 +555,11 @@ async function load() {
   kept = {};
   $('title').placeholder = info.latestActivity;
   setOptions($('dateFormat'), info.dateFormats.map(format => [format.id, format.name]), now.dateFormat);
+  // A frame without a time zone is offered this browser's; it takes it on Save.
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!now.timezone && info.timezones.includes(here)) now.timezone = here;
+  setOptions($('timezone'), [...(now.timezone ? [] : [['', 'Not set (UTC)']]),
+    ...info.timezones.map(name => [name, name.replaceAll('_', ' ')])], now.timezone);
   $('layouts').replaceChildren(...info.layouts.map(layout => {
     const button = document.createElement('button');
     const image = new Image(800, 480);
@@ -613,7 +620,7 @@ async function showConnections(s) {
   $('version').textContent = s.version;
 }
 
-for (const name of ['sport','goalType','units','trackPeriod','dateFormat']) {
+for (const name of ['sport','goalType','units','trackPeriod','dateFormat','timezone']) {
   $(name).addEventListener('change', () => {
     now[name] = name === 'trackPeriod' ? +$(name).value : $(name).value;
     update();

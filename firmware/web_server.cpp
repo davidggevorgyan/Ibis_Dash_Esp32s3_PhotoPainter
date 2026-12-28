@@ -19,6 +19,7 @@
 #include "settings_logic.h"
 #include "settings_store.h"
 #include "stat_logic.h"
+#include "timezone_logic.h"
 #include "web_auth.h"
 #include "web_pages.h"
 #include "wifi_setup.h"
@@ -314,6 +315,7 @@ static Settings withArguments(Settings s) {
   if (server.hasArg("trackPeriod")) s.trackPeriod = server.arg("trackPeriod").toInt();
   if (server.hasArg("layout")) s.layout = server.arg("layout");
   if (server.hasArg("dateFormat")) s.dateFormat = server.arg("dateFormat");
+  if (server.hasArg("timezone")) s.timezone = server.arg("timezone");
   return s;
 }
 
@@ -469,6 +471,9 @@ static void getSettings() {
     entry["id"] = format;
     entry["name"] = formatDate("2026-12-24", format);
   }
+  doc["timezone"] = s.timezone;
+  JsonArray timezones = doc["timezones"].to<JsonArray>();
+  for (const Timezone &zone : TIMEZONES) timezones.add(zone.name);
   doc["clientID"] = s.clientId;
   doc["passwordSet"] = s.wifiPassword.length() > 0;
   doc["clientSecretSet"] = s.clientSecret.length() > 0;

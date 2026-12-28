@@ -4,6 +4,7 @@
 #include "layout_logic.h"
 #include "settings_logic.h"
 #include "stat_logic.h"
+#include "timezone_logic.h"
 
 static String merged(const String &saved, const String &incoming) {
   return keepOrReplace(saved.c_str(), incoming.c_str()).c_str();
@@ -47,6 +48,8 @@ Settings settingsLoad() {
   s.layout       = LAYOUTS[layoutIndex(prefs.getString("layout", "").c_str())].id;
   s.dateFormat   = prefs.getString("dateFormat", "");
   if (!validDateFormat(s.dateFormat.c_str())) s.dateFormat = DATE_FORMATS[0];
+  s.timezone     = prefs.getString("timezone", "");
+  if (!validTimezone(s.timezone.c_str())) s.timezone = "";
   prefs.end();
   return s;
 }
@@ -66,6 +69,7 @@ String settingsProblem(const Settings &incoming, const Settings &saved) {
   if (!validLayout(incoming.layout.c_str())) return "Unknown layout";
   if (!validUnits(incoming.units.c_str())) return "Units must be km or mi";
   if (!validDateFormat(incoming.dateFormat.c_str())) return "Unknown date format";
+  if (!validTimezone(incoming.timezone.c_str())) return "Unknown time zone";
   return "";
 }
 
@@ -77,7 +81,8 @@ bool settingsChangeScreen(const Settings &incoming, const Settings &saved) {
          incoming.goalCount != saved.goalCount || incoming.goalElev != saved.goalElev ||
          incoming.periodStats != saved.periodStats || incoming.latestStats != saved.latestStats ||
          incoming.units != saved.units || incoming.trackPeriod != saved.trackPeriod ||
-         incoming.layout != saved.layout || incoming.dateFormat != saved.dateFormat;
+         incoming.layout != saved.layout || incoming.dateFormat != saved.dateFormat ||
+         incoming.timezone != saved.timezone;
 }
 
 String settingsSave(const Settings &incoming) {
@@ -106,6 +111,7 @@ String settingsSave(const Settings &incoming) {
   ok &= prefs.putInt("trackPeriod", incoming.trackPeriod) > 0;
   ok &= put(prefs, "layout", incoming.layout);
   ok &= put(prefs, "dateFormat", incoming.dateFormat);
+  ok &= put(prefs, "timezone", incoming.timezone);
   prefs.end();
   return ok ? "" : "Could not write settings";
 }

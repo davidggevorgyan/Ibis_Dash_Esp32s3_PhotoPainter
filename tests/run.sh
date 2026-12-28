@@ -12,6 +12,8 @@ c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_power_logic.cpp -o build/test
 build/test_power_logic
 c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_settings_logic.cpp -o build/test_settings_logic
 build/test_settings_logic
+c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_timezone_logic.cpp -o build/test_timezone_logic
+build/test_timezone_logic
 c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_strava_paging.cpp -o build/test_strava_paging
 build/test_strava_paging
 c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_dashboard_logic.cpp -o build/test_dashboard_logic

@@ -91,6 +91,7 @@ USBCDC USBSerial;
 #include "settings_store.h"
 #include "strava_client.h"
 #include "strava_paging.h"
+#include "timezone_logic.h"
 #include "dashboard.h"
 #include "display.h"
 #include "qr_screen.h"
@@ -183,7 +184,7 @@ RTC_DATA_ATTR time_t tokenExpiresAt = 0;
 RTC_DATA_ATTR float  lastDrawnKmDone         = -1.0;  // -1 = never drawn
 RTC_DATA_ATTR int    lastDrawnActivitiesCount = -1;
 RTC_DATA_ATTR size_t lastDrawnNumbers         = 0;   // hash of the goal and the chosen stats as shown
-RTC_DATA_ATTR long   lastDrawnDay             = -1;  // days since 1970; the target line moves daily
+RTC_DATA_ATTR long   lastDrawnDay             = -1;  // localDay(); the target line moves daily
 RTC_DATA_ATTR size_t lastDrawnTitle           = 0;   // hash; a renamed activity changes the header
 RTC_DATA_ATTR bool   lastDrawnCharged         = false;
 
@@ -231,6 +232,7 @@ String SPORT_TYPE = "Run";
 String CUSTOM_TITLE = "";        // Header text; blank = the latest activity's name
 int REFRESH_HOURS = 12;          // Refresh interval in hours
 int TRACK_PERIOD = TRACK_YEARLY; // 0=yearly, 1=monthly, 2=weekly
+const char* TIMEZONE_RULE = "UTC0"; // TZ for the chosen time zone
 
 // Runtime state
 String accessToken = "";
@@ -281,6 +283,10 @@ void loadConfiguration() {
   CUSTOM_TITLE = s.title;
   REFRESH_HOURS = s.refreshHours;
   TRACK_PERIOD = s.trackPeriod;
+  TIMEZONE_RULE = timezoneRule(s.timezone.c_str());
+  // Deep sleep keeps the clock but not the zone.
+  setenv("TZ", TIMEZONE_RULE, 1);
+  tzset();
   
   // Determine if board is configured (has WiFi credentials)
   isConfigured = (WIFI_SSID.length() > 0);
@@ -850,7 +856,7 @@ void initTime() {
   }
   
   USBSerial.println("Syncing time with NTP...");
-  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+  configTzTime(TIMEZONE_RULE, "pool.ntp.org", "time.nist.gov");
   
   struct tm timeinfo;
   int attempts = 0;
@@ -980,6 +986,8 @@ void getTrackingPeriodTimestamps(long &afterTS, long &beforeTS) {
     }
   }
   
+  // Whether summer time is on at that midnight is for mktime() to work out.
+  start.tm_isdst = end.tm_isdst = -1;
   afterTS = mktime(&start);
   beforeTS = mktime(&end);
 }
@@ -1237,7 +1245,7 @@ bool dataHasChangedSinceLastDraw() {
     USBSerial.println("[smart-redraw] Title changed → must draw");
     return true;
   }
-  if (lastDrawnDay != time(nullptr) / 86400) {
+  if (lastDrawnDay != localDay(time(nullptr))) {
     USBSerial.println("[smart-redraw] New day, target line moved → must draw");
     return true;
   }
@@ -1250,7 +1258,7 @@ void recordDrawnSnapshot() {
   lastDrawnKmDone          = totals.distance;
   lastDrawnActivitiesCount = totals.count;
   lastDrawnNumbers         = numbersHash();
-  lastDrawnDay             = time(nullptr) / 86400;
+  lastDrawnDay             = localDay(time(nullptr));
   lastDrawnTitle           = std::hash<std::string>{}(headerTitle());
 }
 

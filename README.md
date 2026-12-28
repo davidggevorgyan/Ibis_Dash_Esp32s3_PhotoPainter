@@ -178,6 +178,7 @@ makes way for the dashboard, and the page stays open for the rest of the 10 minu
 | Numbers | Two next to your goal and three for the last activity. Click or tap an outlined number on the picture and pick a value. If you pick one that is already shown, the two swap places |
 | Units | Kilometres (default) or miles, on every layout. Climbing is in metres or feet. Swim pace is per 100 m or 100 yd |
 | Date format | THU 24 DEC (default), THU DEC 24, 24/12/2026, 12/24/2026 or 2026-12-24. Applies to every date on the frame |
+| Time zone | Your local zone, so dates, the target line and new weeks, months and years change at your midnight. The page offers the browser's zone until you save one; a frame without one uses UTC. Summer time rules come with the firmware |
 | Refresh every (hours) | 1 to 168, default 12. Longer saves battery |
 
 The same page also changes the Wi-Fi network and the settings password, checks for a new
