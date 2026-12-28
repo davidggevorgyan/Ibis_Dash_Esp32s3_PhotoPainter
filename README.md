@@ -61,6 +61,24 @@ as you get closer.
   or Rosetta needed)
 - A 2.4 GHz Wi-Fi network
 
+## Privacy and security
+
+- **Stored on the frame:** your Wi-Fi details, Strava app credentials and tokens, and your
+  settings. The Wi-Fi and Strava secrets aren't encrypted, so treat someone with physical
+  access to the frame as able to read them.
+- **Strava access:** read-only, including your private activities.
+- **Connects to:** Strava, GitHub (updates) and internet time servers (`pool.ntp.org`,
+  `time.nist.gov`). The project runs no server of its own.
+- **Automatic updates:** the frame installs new releases from this repository on its own,
+  so you're trusting its maintainer.
+- **Settings page:** it uses plain HTTP on your local network, so only use it on a network
+  you trust.
+- **Install scripts:** they need no administrator rights. They download build tools from
+  Arduino, Espressif, GitHub, PyPI and curl.se, and don't yet verify all of them with
+  checksums. You can read them in [`tools/`](tools).
+
+Holding **KEY** for 10 seconds makes the frame forget your passwords and Strava secrets.
+
 ## Setting up a new frame
 
 1. [Install the firmware](#first-install) over USB.
