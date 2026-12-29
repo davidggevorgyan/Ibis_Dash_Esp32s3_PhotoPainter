@@ -38,5 +38,11 @@ int main() {
   assert(charge.check(true, false));
   assert(!charge.check(true, false));  // a failed draw or a top-up must not redraw again
 
+  // The PMU reads 0 V when it misses the battery: that is no reading, not a level.
+  assert(batteryPercent(0, true) == BATTERY_UNKNOWN && batteryPercent(0, false) == BATTERY_UNKNOWN);
+  assert(batteryPercent(3.5f, true) == 10);  // a real low level on USB is shown as it is
+  assert(batteryPercent(3.4f, false) == 5);
+  assert(batteryPercent(4.05f, true) == 100 && batteryPercent(4.05f, false) == 90);
+
   std::puts("power logic: all tests passed");
 }

@@ -30,6 +30,32 @@ inline uint64_t sleepMicros(bool configured, int refreshHours) {
   return hours * 3600ULL * 1000000ULL;
 }
 
+const int BATTERY_UNKNOWN = -1;
+
+// A rough level from the voltage, which reads a little higher on USB.
+// The PMU gives 0 V when it misses the battery for a moment.
+inline int batteryPercent(float volts, bool onUsb) {
+  if (volts < 2.5f) return BATTERY_UNKNOWN;
+  if (onUsb) {
+    if (volts >= 4.05f) return 100;
+    if (volts >= 3.95f) return 90;
+    if (volts >= 3.85f) return 75;
+    if (volts >= 3.75f) return 55;
+    if (volts >= 3.65f) return 35;
+    if (volts >= 3.55f) return 20;
+    if (volts >= 3.45f) return 10;
+    return 5;
+  }
+  if (volts >= 4.10f) return 100;
+  if (volts >= 4.00f) return 90;
+  if (volts >= 3.90f) return 75;
+  if (volts >= 3.80f) return 55;
+  if (volts >= 3.70f) return 40;
+  if (volts >= 3.60f) return 25;
+  if (volts >= 3.50f) return 15;
+  return 5;
+}
+
 // Asks for one redraw per plug-in when the charger finishes and the screen does not say so.
 struct ChargeMonitor {
   bool reported = false;

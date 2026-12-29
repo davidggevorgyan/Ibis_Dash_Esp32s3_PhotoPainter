@@ -9,7 +9,7 @@
 // ║  • USB Composite Device (CDC + HID) prevents PC power management             ║
 // ║  • Board identifies as "Stravaframe" in Device Manager!                      ║
 // ║  • NEVER sleeps on USB - foolproof triple verification                       ║
-// ║  • Ignores false low battery readings on USB                                 ║
+// ║  • Retries failed battery readings instead of showing a made-up level        ║
 // ║                                                                              ║
 // ║  CHANGES FROM V4.0:                                                          ║
 // ║  1. Prevent unnecessary redraws: screen only updates when new activity       ║
@@ -243,7 +243,7 @@ Latest latest;               // Numbers of the last activity
 String lastDateStr = "";     // Last activity date e.g. "2026-01-02"
 bool isUsbConnected = false;
 bool wasUsbConnected = false;
-float batteryPercentage = 0.0;
+float batteryPercentage = BATTERY_UNKNOWN;
 float batteryVoltage = 0.0;
 bool lowBatteryMode = false;
 bool isCharging = false;
@@ -524,31 +524,16 @@ void printBatteryStatus() {
   isCharging = PMU.isCharging();
   chargeDone = isUsbConnected && PMU.getChargerStatus() == XPOWERS_AXP2101_CHG_DONE_STATE;
   
-  // Battery percentage based on voltage
-  if (isUsbConnected) {
-    if (batteryVoltage >= 4.05) batteryPercentage = 100;
-    else if (batteryVoltage >= 3.95) batteryPercentage = 90;
-    else if (batteryVoltage >= 3.85) batteryPercentage = 75;
-    else if (batteryVoltage >= 3.75) batteryPercentage = 55;
-    else if (batteryVoltage >= 3.65) batteryPercentage = 35;
-    else if (batteryVoltage >= 3.55) batteryPercentage = 20;
-    else if (batteryVoltage >= 3.45) batteryPercentage = 10;
-    else batteryPercentage = 5;
-    
-    // CRITICAL FIX: If battery shows <20% on USB, PMU reading is unreliable
-    if (batteryPercentage < 20) {
-      USBSerial.print(" [⚠️  PMU UNRELIABLE - ignoring false low reading] ");
-      batteryPercentage = 50;
-    }
+  int percent = batteryPercent(batteryVoltage, isUsbConnected);
+  for (int i = 0; percent == BATTERY_UNKNOWN && i < 5; i++) {
+    delay(200);
+    batteryVoltage = PMU.getBattVoltage() / 1000.0;
+    percent = batteryPercent(batteryVoltage, isUsbConnected);
+  }
+  if (percent != BATTERY_UNKNOWN) {
+    batteryPercentage = percent;
   } else {
-    if (batteryVoltage >= 4.10) batteryPercentage = 100;
-    else if (batteryVoltage >= 4.00) batteryPercentage = 90;
-    else if (batteryVoltage >= 3.90) batteryPercentage = 75;
-    else if (batteryVoltage >= 3.80) batteryPercentage = 55;
-    else if (batteryVoltage >= 3.70) batteryPercentage = 40;
-    else if (batteryVoltage >= 3.60) batteryPercentage = 25;
-    else if (batteryVoltage >= 3.50) batteryPercentage = 15;
-    else batteryPercentage = 5;
+    USBSerial.println("Could not read the battery - keeping the last level");
   }
   
   if (chargeDone) batteryPercentage = 100;
@@ -557,7 +542,7 @@ void printBatteryStatus() {
   if (isUsbConnected || USBSerial) {
     lowBatteryMode = false;
   } else {
-    lowBatteryMode = (batteryPercentage < LOW_BATTERY_THRESHOLD);
+    lowBatteryMode = batteryPercentage != BATTERY_UNKNOWN && batteryPercentage < LOW_BATTERY_THRESHOLD;
   }
   
   USBSerial.print("Battery: ");
@@ -1333,6 +1318,8 @@ DashboardData dashboardData(const Settings &s) {
   } else if (isUsbConnected && !isCharging && batteryPercentage >= 100) {
     snprintf(status, sizeof(status), "Charged: 100%%");
     data.statusColor = GxEPD_GREEN;
+  } else if (isUsbConnected && batteryPercentage == BATTERY_UNKNOWN) {
+    snprintf(status, sizeof(status), "%s", isCharging ? "Charging" : "Plugged in");
   } else if (isUsbConnected) {
     snprintf(status, sizeof(status), "%s: %.0f%%", isCharging ? "Charging" : "Battery", batteryPercentage);
   } else {
