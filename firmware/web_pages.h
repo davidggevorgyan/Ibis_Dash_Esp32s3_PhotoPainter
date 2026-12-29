@@ -96,10 +96,19 @@ dialog>div{padding:22px}
 .thumbs button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
 .thumbs img{display:block;width:100%;height:auto;margin-bottom:5px;border:1px solid var(--border);border-radius:5px}
 .save{margin:0 0 30px}
+.progress{display:flex;gap:14px;align-items:center;margin-top:12px;padding:14px;border:1px solid #efc2a6;border-radius:12px;background:var(--accent-soft)}
+.progress b{display:block;font-size:15px}
+.progress>span{flex:0 0 40px;height:40px;display:grid;place-items:center;border:4px solid #f1d3c2;border-top-color:var(--accent);border-radius:50%;color:#fff;font-size:20px;font-weight:700;animation:spin .8s linear infinite}
+.progress[data-state=done]{border-color:#b4d9bf;background:#eaf6ed}
+.progress[data-state=done]>span,.progress[data-state=lost]>span{border:0;animation:none;background:var(--accent)}
+.progress[data-state=done]>span{background:#2f8a4c}
+.progress[data-state=done]>span::after{content:"\2713"}
+.progress[data-state=lost]>span::after{content:"!"}
+@keyframes spin{to{transform:rotate(360deg)}}
 #logout{margin:20px auto 0}
 @media(max-width:560px){main{padding:16px 14px 32px}.card{padding:16px}.rows{padding:4px 16px}.frame{border-width:6px}.goal{grid-template-columns:1fr 1fr}.goal .amount{grid-column:1/-1;order:-1}.thumbs{grid-template-columns:1fr 1fr}dialog>div{padding:16px}}
 @media(max-width:350px){.two{grid-template-columns:1fr}}
-@media(prefers-reduced-motion:reduce){.frame canvas{transition:none}}
+@media(prefers-reduced-motion:reduce){.frame canvas{transition:none}.progress>span{animation-duration:3s}}
 </style>
 </head>
 <body>
@@ -184,8 +193,9 @@ dialog>div{padding:22px}
 </details>
 </section>
 <div class="save">
+<div id="progress" class="progress" role="status" hidden><span aria-hidden="true"></span><div><b id="progressTitle"></b><p class="help" id="progressText"></p></div></div>
 <p class="help" id="unsaved" hidden>Your changes are not on the frame yet.</p>
-<button>Save</button>
+<button id="saveButton">Save</button>
 </div>
 </form>
 
@@ -455,7 +465,10 @@ function update(delay = 0) {
     ', every ' + (+now.refreshHours === 1 ? 'hour' : now.refreshHours + ' hours') +
     ', ' + (now.timezone || 'UTC').split('/').pop().replaceAll('_', ' ') + ' time';
   $('unsaved').hidden = !Object.keys(changes()).length;
-  if (!$('unsaved').hidden && [SAVED, REDRAWING].includes($('msg').textContent)) say('');
+  if (!$('unsaved').hidden) {
+    if ($('msg').textContent === SAVED) say('');
+    if ($('progress').dataset.state !== 'busy') showProgress('');
+  }
   clearTimeout(update.timer);
   update.timer = setTimeout(preview, delay);
 }
@@ -616,10 +629,53 @@ let returned = new URLSearchParams(location.search);
 if (returned.has('code') || returned.has('error')) history.replaceState(null, '', '/');
 
 const SAVED = 'Saved. The screen stays as it is.';
-const REDRAWING = 'Saved. The frame is redrawing; this page may pause for a moment.';
 function say(text) {
   $('msg').textContent = text;
   $('msg').hidden = !text;
+}
+
+// The state is 'busy', 'done' or 'lost'; none hides the box.
+function showProgress(state, title = '', text = '') {
+  $('progress').hidden = !state;
+  $('progress').dataset.state = state;
+  // Only when it changes, so that a screen reader says it once.
+  for (const [id, value] of [['progressTitle', title], ['progressText', text]]) {
+    if ($(id).textContent !== value) $(id).textContent = value;
+  }
+}
+
+// What the frame does after Save, with guessed times in seconds: it can't report while it works.
+const STEPS = [[0, 'Getting ready to update.'], [5, 'Fetching your activities from Strava.'],
+  [10, 'Redrawing the screen. This is the slow part.'], [25, 'Finishing up.']];
+
+// The frame answers nothing while it fetches and redraws, which starts 5 seconds after Save.
+// So an answer to a question asked well after that means it has finished.
+async function redrawn() {
+  const started = Date.now();
+  const seconds = () => (Date.now() - started) / 1000;
+  const step = () => showProgress('busy', 'Saved. The frame is updating',
+    STEPS.filter(([from]) => seconds() >= from).pop()[1]);
+  step();
+  const steps = setInterval(step, 1000);
+  try {
+    await wait(8000);
+    for (;;) {
+      // Read before asking, so that a phone that slept through it all still asks once.
+      const last = seconds() >= 180;
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), 4000);
+      try {
+        if ((await fetch('/api/state', {signal: abort.signal})).ok) return true;
+      } catch (e) {
+      } finally {
+        clearTimeout(timer);
+      }
+      if (last) return false;
+      await wait(2000);
+    }
+  } finally {
+    clearInterval(steps);
+  }
 }
 
 async function api(method, path, data) {
@@ -846,12 +902,30 @@ on('wifi', 'submit', async () => {
 });
 on('settings', 'submit', async () => {
   const sent = changes();
-  const {redraws} = await api('POST', '/api/settings', sent);
-  Object.assign(saved, sent);
-  saves++;
-  update();
-  previewLater();
-  say(redraws ? REDRAWING : SAVED);
+  $('saveButton').disabled = true;
+  showProgress('busy', 'Saving…', 'Sending your changes to the frame.');
+  try {
+    const {redraws} = await api('POST', '/api/settings', sent);
+    Object.assign(saved, sent);
+    saves++;
+    update();
+    if (!redraws) {
+      showProgress('');
+      say(SAVED);
+    } else if (await redrawn()) {
+      // The page can't tell whether the frame reached Strava; if not, it keeps the old screen.
+      showProgress('done', 'The frame is connected again',
+        'If the screen looks unchanged, the frame could not reach Strava.');
+      preview(true, true);
+    } else {
+      showProgress('lost', 'The frame has not come back', 'Reload this page, or press KEY on the frame to see its address.');
+    }
+  } catch (error) {
+    showProgress('');
+    throw error;
+  } finally {
+    $('saveButton').disabled = false;
+  }
 });
 on('connect', 'submit', async () => {
   await api('POST', '/api/settings', {clientID: $('clientID').value, clientSecret: $('clientSecret').value});

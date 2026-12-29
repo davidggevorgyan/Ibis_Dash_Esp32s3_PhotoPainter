@@ -243,6 +243,10 @@ makes way for the dashboard, and the page stays open for the rest of the 10 minu
 The same page also changes the Wi-Fi network and the settings password, checks for a new
 version and accepts a firmware file.
 
+After **Save**, the frame doesn't answer while it updates its screen. The page shows a spinner
+with the likely step (estimated from the time passed), then says when the frame is connected
+again.
+
 The frame draws the picture from its own data, so you see your changes before you save them.
 For a sport or period the frame hasn't fetched yet, the numbers appear after you save. If the
 picture can't load, the page shows a sample one and you can still change everything.
