@@ -49,6 +49,21 @@ as you get closer.
 
 <img src="docs/images/stravaframe-aurora.jpg" width="800" alt="Aurora ridge dashboard in a wooden frame on a desk by a window at sunset, with the season distance in a sunrise sky over a mountain trail, the latest run and its route">
 
+### Ledger
+
+A running year: your total against the pace you need, a bar for each week, and two blocks
+you choose. Five colour sets.
+
+<img src="docs/images/stravaframe-ledger.jpg" width="800" alt="Ledger dashboard in a wooden frame on a grey wall beside trekking poles, with an elevation goal, a filled line chart against the target pace, weekly climb bars, the latest run and shoe mileage">
+
+### Heatmap
+
+Every day of the year as a square, darker the longer you were active: under 40 minutes,
+40 to 60, 60 to 90, and 90 or more. Below are monthly bars and one block you choose. Five
+colour sets.
+
+<img src="docs/images/stravaframe-heatmap.jpg" width="800" alt="Heatmap dashboard in a wooden frame on a dark wall above a medal rack, with year totals, a square for every day, monthly bars and the latest run">
+
 *Choose a layout with Change layout on the settings page.*
 
 </details>
@@ -66,7 +81,8 @@ as you get closer.
 - **Stored on the frame:** your Wi-Fi details, Strava app credentials and tokens, and your
   settings. The Wi-Fi and Strava secrets aren't encrypted, so treat someone with physical
   access to the frame as able to read them.
-- **Strava access:** read-only, including your private activities.
+- **Strava access:** read-only, including your private activities. If you choose a Shoes
+  block, also your profile, for your shoes' names and distances.
 - **Connects to:** Strava, GitHub (updates) and internet time servers (`pool.ntp.org`,
   `time.nist.gov`). The project runs no server of its own.
 - **Automatic updates:** the frame installs new releases from this repository on its own,
@@ -211,11 +227,14 @@ makes way for the dashboard, and the page stays open for the rest of the 10 minu
 | Setting | What it does |
 |---------|--------------|
 | Title | The header of every layout. Leave blank to show your latest activity's name (basic Latin characters only) |
-| Layout | **Classic** (default): red header, goal bar and latest activity. **Editorial**: your goal total in large digits beside a red panel for the latest activity. **Filled number**: a giant goal total that fills with colour as you near your goal. **Neon track**: a running track that lights up as you near your goal. **Aurora ridge**: a trail to a summit that lights up as you near your goal. On all of them, the black line on the progress bar (or number) is where you need to be today to finish on target. Past your goal, the bar or number stands for the distance done and the line marks the goal; on Classic and Editorial the extra changes colour. On Neon track the line is white and the lap is the goal. On Aurora ridge a flag takes the place of the line |
+| Layout | **Classic** (default): red header, goal bar and latest activity. **Editorial**: your goal total in large digits beside a red panel for the latest activity. **Filled number**: a giant goal total that fills with colour as you near your goal. **Neon track**: a running track that lights up as you near your goal. **Aurora ridge**: a trail to a summit that lights up as you near your goal. **Ledger** and **Heatmap** show a whole year, with blocks and colours you choose. On the other five, the black line on the progress bar (or number) is where you need to be today to finish on target. Past your goal, the bar or number stands for the distance done and the line marks the goal; on Classic and Editorial the extra changes colour. On Neon track the line is white and the lap is the goal. On Aurora ridge a flag takes the place of the line |
+| Colours | Ledger and Heatmap only: five colour sets each |
+| Blocks | Two on Ledger, one on Heatmap: last activity, year totals, race predictions (Run only; estimated from your fastest run of the year of 3 km or more) or shoes (Run, Walk and Hike). Click or tap an outlined block on the picture |
+| Shoes | Shown while a Shoes block is chosen: the distance at which to replace each pair, 800 km unless you change it. Strava asks for one more permission, to read your profile; tap **Reconnect Strava** when the page offers it |
 | Sport | Run, Ride, Swim, Hike or Walk. Ride counts all cycling types |
 | Goal | Your target: distance, hours, number of activities, or climbing (not for Swim) |
-| Every | How long the goal runs: year, month or week |
-| Numbers | Two next to your goal and three for the last activity. Click or tap an outlined number on the picture and pick a value. If you pick one that is already shown, the two swap places |
+| Every | How long the goal runs: year, month or week. Ledger and Heatmap: year only |
+| Numbers | On the other layouts: two next to your goal and three for the last activity. Click or tap an outlined number on the picture and pick a value. If you pick one that is already shown, the two swap places |
 | Units | Kilometres (default) or miles, on every layout. Climbing is in metres or feet. Swim pace is per 100 m or 100 yd |
 | Date format | THU 24 DEC (default), THU DEC 24, 24/12/2026, 12/24/2026 or 2026-12-24. Applies to every date on the frame |
 | Time zone | Your local zone, so dates, the target line and new weeks, months and years change at your midnight. The page offers the browser's zone until you save one; a frame without one uses UTC. Summer time rules come with the firmware |

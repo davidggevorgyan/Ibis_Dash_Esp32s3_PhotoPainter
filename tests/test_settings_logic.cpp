@@ -114,5 +114,10 @@ int main() {
 
   assert(urlEncode("aZ9-_.~") == "aZ9-_.~");
   assert(urlEncode("a&b=c d") == "a%26b%3Dc%20d");
+  assert(validShoeLimits("") && validShoeLimits("g123=800") && validShoeLimits("g123=50,g456=5000"));
+  for (const char *bad : {"g123", "=800", "g123=", "g123=49", "g123=5001", "g123=8e2", "g123=800,", ",g123=800",
+                          "g 1=800", "g1=99999999999", "g1=800,g1=600"}) {
+    assert(!validShoeLimits(bad));
+  }
   puts("settings logic: OK");
 }

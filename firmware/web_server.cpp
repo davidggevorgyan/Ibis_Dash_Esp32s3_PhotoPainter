@@ -19,6 +19,7 @@
 #include "settings_logic.h"
 #include "settings_store.h"
 #include "stat_logic.h"
+#include "strava_client.h"
 #include "timezone_logic.h"
 #include "web_auth.h"
 #include "web_pages.h"
@@ -316,6 +317,11 @@ static Settings withArguments(Settings s) {
   if (server.hasArg("layout")) s.layout = server.arg("layout");
   if (server.hasArg("dateFormat")) s.dateFormat = server.arg("dateFormat");
   if (server.hasArg("timezone")) s.timezone = server.arg("timezone");
+  if (server.hasArg("ledgerColor")) s.ledgerColor = server.arg("ledgerColor");
+  if (server.hasArg("heatColor")) s.heatColor = server.arg("heatColor");
+  if (server.hasArg("ledgerBlocks")) s.ledgerBlocks = server.arg("ledgerBlocks");
+  if (server.hasArg("heatBlock")) s.heatBlock = server.arg("heatBlock");
+  if (server.hasArg("shoeLimits")) s.shoeLimits = server.arg("shoeLimits");
   return s;
 }
 
@@ -438,6 +444,16 @@ static void addStats(JsonArray list, const StatInfo (&stats)[N]) {
   }
 }
 
+template <size_t N>
+static void addColors(JsonArray list, const LayoutColor (&colors)[N]) {
+  for (const LayoutColor &color : colors) {
+    JsonObject entry = list.add<JsonObject>();
+    entry["id"] = color.id;
+    entry["name"] = color.name;
+    entry["inks"] = color.inks;
+  }
+}
+
 static void getSettings() {
   const Settings s = settingsLoad();
   JsonDocument doc;
@@ -463,7 +479,17 @@ static void getSettings() {
     JsonObject entry = layouts.add<JsonObject>();
     entry["id"] = layout.id;
     entry["name"] = layout.name;
+    if (yearlyLayout(layout.id)) entry["yearly"] = true;
   }
+  doc["ledgerColor"] = s.ledgerColor;
+  doc["heatColor"] = s.heatColor;
+  addColors(doc["ledgerColors"].to<JsonArray>(), LEDGER_COLORS);
+  addColors(doc["heatColors"].to<JsonArray>(), HEAT_COLORS);
+  doc["ledgerBlocks"] = s.ledgerBlocks;
+  doc["heatBlock"] = s.heatBlock;
+  addStats(doc["blockNames"].to<JsonArray>(), BLOCKS);
+  doc["shoeLimits"] = s.shoeLimits;
+  if (s.shoes.length() > 0) doc["shoes"] = serialized(s.shoes);  // left out without the permission to read them
   doc["dateFormat"] = s.dateFormat;
   JsonArray dateFormats = doc["dateFormats"].to<JsonArray>();
   for (const char *format : DATE_FORMATS) {
@@ -500,6 +526,7 @@ static void postSettings() {
   s.clientSecret = trimmed(server.arg("clientSecret").c_str()).c_str();
   s.refreshToken = trimmed(server.arg("refreshToken").c_str()).c_str();
   s.wifiPassword = "";
+  if (s.refreshToken.length() > 0) s.shoes = "";  // perhaps another account
   if (!validCredentials(clientId.c_str(), s.clientSecret.c_str(), s.refreshToken.c_str())) {
     return fail(400, "The client ID is a number; the client secret and refresh token are letters and digits");
   }
@@ -552,6 +579,7 @@ static void getWifiResult() {
   reply(200, doc);
 }
 
+// With "shoes", it also asks for the permission that Strava needs to tell about those.
 static void getStravaUrl() {
   const String clientId = settingsLoad().clientId;
   if (!isNumber(clientId.c_str())) return fail(400, "Save your Strava client ID first");
@@ -559,7 +587,7 @@ static void getStravaUrl() {
   JsonDocument doc;
   doc["url"] = "https://www.strava.com/oauth/authorize?client_id=" + clientId +
                "&response_type=code&redirect_uri=http://stravaframe.local&state=" + stravaState +
-               "&approval_prompt=force&scope=read,activity:read_all";
+               "&approval_prompt=force&scope=read,activity:read_all" + (server.arg("shoes") == "1" ? ",profile:read_all" : "");
   reply(200, doc);
 }
 
@@ -576,7 +604,7 @@ static void postStravaCode() {
     return fail(400, "Save your Strava client ID and client secret first");
   }
 
-  String token;
+  String token, accessToken;
   int status;
   {
     WiFiClientSecure client;
@@ -596,9 +624,11 @@ static void postStravaCode() {
     if (status == 200) {
       JsonDocument filter;
       filter["refresh_token"] = true;
+      filter["access_token"] = true;
       JsonDocument doc;
       if (!deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter))) {
         token = doc["refresh_token"] | "";
+        accessToken = doc["access_token"] | "";
       }
     }
     http.end();
@@ -609,6 +639,7 @@ static void postStravaCode() {
   }
 
   s.refreshToken = token;
+  s.shoes = stravaReadShoes(accessToken);
   const String problem = settingsSave(s);
   if (problem.length() > 0) return fail(400, problem);
   savedFromPage(true, true);

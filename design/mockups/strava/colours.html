@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>Colour options</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, 800px); gap: 24px; }
+  iframe { display: block; width: 800px; height: 480px; border: 1px solid #999; margin-top: 8px; }
+</style>
+<body><script>
+const OPTIONS = {ledger: ['lagoon', 'ember', 'red', 'coast', 'sun'], heat: ['spectrum', 'ember', 'red', 'coast', 'forest']};
+for (const [page, themes] of Object.entries(OPTIONS)) {
+  document.body.insertAdjacentHTML('beforeend', `<h2>${page === 'heat' ? 'Heatmap' : 'Ledger'}</h2><main>${themes.map(theme =>
+    `<div><a href="${page}.html?theme=${theme}">${theme}</a><iframe src="${page}.html?theme=${theme}" scrolling="no"></iframe></div>`).join('')}</main>`);
+}
+</script>

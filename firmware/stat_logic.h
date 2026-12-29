@@ -65,7 +65,7 @@ inline std::string goalTypeFor(const std::string &type, const std::string &sport
   return validGoalType(type) && !(sport == "Swim" && type == "elevation") ? type : GOAL_TYPES[0];
 }
 
-enum StatSports { ALL_SPORTS, NOT_SWIM, RIDE_ONLY };
+enum StatSports { ALL_SPORTS, NOT_SWIM, RIDE_ONLY, RUN_ONLY, ON_FOOT };
 
 struct StatInfo {
   const char *id;
@@ -98,9 +98,23 @@ static const StatInfo LATEST_STATS[] = {
     {"max_power", "Max power", RIDE_ONLY},
     {"cadence", "Cadence", RIDE_ONLY},
 };
+// What Ledger and Heatmap have room for beside their charts.
+static const StatInfo BLOCKS[] = {
+    {"last", "Last activity", ALL_SPORTS},
+    {"totals", "Year totals", ALL_SPORTS},
+    {"predict", "Race predictions", RUN_ONLY},
+    {"shoes", "Shoes", ON_FOOT},
+};
+static const size_t LEDGER_BLOCKS = 2, HEAT_BLOCKS = 1;
 
 inline bool statApplies(const StatInfo &stat, const std::string &sport) {
-  return stat.sports == ALL_SPORTS || (stat.sports == NOT_SWIM ? sport != "Swim" : sport == "Ride");
+  switch (stat.sports) {
+    case NOT_SWIM: return sport != "Swim";
+    case RIDE_ONLY: return sport == "Ride";
+    case RUN_ONLY: return sport == "Run";
+    case ON_FOOT: return sport == "Run" || sport == "Walk" || sport == "Hike";
+    default: return true;
+  }
 }
 
 // The ids in "count,time". Empty unless there are exactly slots of them, all known and different.

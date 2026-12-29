@@ -6,6 +6,7 @@
 
 #include "draw_helpers.h"
 #include "stat_logic.h"
+#include "year_logic.h"
 
 // Everything a layout can show. goalView(), shownPeriodStats() and shownLatestStats() give the
 // goal and the numbers the user chose, ready to draw.
@@ -15,6 +16,14 @@ struct DashboardData : Numbers {
   std::string date;  // of the latest activity, ready to draw, see formatDate()
   std::string note;  // shown instead of the date when there is none
   std::vector<Point> route;
+
+  // For Ledger and Heatmap.
+  std::string color;  // id from layout_logic.h; "" for the default
+  std::vector<std::string> blocks = {"last", "totals"};  // ids from stat_logic.h; Heatmap has only the first
+  YearLog log;
+  int today = -1;  // day of that year, from 0; -1 = clock unknown
+  std::string lastDate;  // of the latest activity, "2026-12-24"
+  std::vector<Shoe> shoes;
 
   std::string status;
   uint16_t statusColor = 0;

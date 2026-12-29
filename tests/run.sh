@@ -8,6 +8,8 @@ c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_token_logic.cpp -o build/test
 build/test_token_logic
 c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_activity_logic.cpp -o build/test_activity_logic
 build/test_activity_logic
+c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_year_logic.cpp -o build/test_year_logic
+build/test_year_logic
 c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_power_logic.cpp -o build/test_power_logic
 build/test_power_logic
 c++ -std=c++17 -Wall -Werror -Ifirmware tests/test_settings_logic.cpp -o build/test_settings_logic

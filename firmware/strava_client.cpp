@@ -105,6 +105,39 @@ int stravaReadActivities(const String &accessToken, long after, long before, int
   return 200;
 }
 
+String stravaReadShoes(const String &accessToken) {
+  WiFiClientSecure client;
+  HTTPClient http;
+  if (!beginStrava(http, client, "https://www.strava.com/api/v3/athlete")) return "";
+  http.useHTTP10(true);
+  http.addHeader("Authorization", "Bearer " + accessToken);
+  const int code = http.GET();
+  esp_task_wdt_reset();
+
+  JsonDocument filter, doc;
+  for (const char *field : {"id", "name", "distance", "retired"}) filter["shoes"][0][field] = true;
+  const bool parsed =
+      code == 200 && !deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
+  esp_task_wdt_reset();
+  http.end();
+  if (!parsed) USBSerial.printf("[FAIL] Reading shoes: %d\n", code);
+  if (!parsed || !doc["shoes"].is<JsonArray>()) return "";
+
+  static const size_t MOST = 20;  // so that they fit in one saved setting
+  JsonDocument kept;
+  JsonArray shoes = kept.to<JsonArray>();
+  for (JsonObject shoe : doc["shoes"].as<JsonArray>()) {
+    if ((shoe["retired"] | false) || shoes.size() == MOST) continue;
+    JsonObject entry = shoes.add<JsonObject>();
+    entry["id"] = shoe["id"];
+    entry["name"] = String(shoe["name"] | "Shoes").substring(0, 60);
+    entry["distance"] = shoe["distance"].as<long>();
+  }
+  String text;
+  serializeJson(shoes, text);
+  return text;
+}
+
 Activity activityFrom(JsonObject json) {
   Activity a;
   a.type = json["type"].as<String>().c_str();

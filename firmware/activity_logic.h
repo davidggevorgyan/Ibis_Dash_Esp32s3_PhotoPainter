@@ -2,6 +2,7 @@
 #include <string>
 
 #include "stat_logic.h"
+#include "year_logic.h"
 
 // Which activities count and what they add up to, kept free of hardware for host tests.
 
@@ -37,6 +38,7 @@ struct PeriodSummary {
   bool hasLatest = false;
   bool hasWork = false;
   std::string name, date, polyline;
+  YearLog days;  // filled when its year is set before the first activity
 
   void add(const Activity &a, const std::string &sport) {
     if (!sportMatches(sport, a.type)) return;
@@ -73,6 +75,7 @@ struct PeriodSummary {
       hasWork = true;
     }
     totals.count++;
+    days.add(a.start, km, a.movingTime, a.elevation == UNKNOWN ? 0 : a.elevation, sport == "Run");
   }
 
   // Call once after the last activity.

@@ -93,6 +93,7 @@ USBCDC USBSerial;
 #include "strava_paging.h"
 #include "timezone_logic.h"
 #include "dashboard.h"
+#include "layout_logic.h"
 #include "display.h"
 #include "qr_screen.h"
 #include "web_auth.h"
@@ -240,6 +241,7 @@ String lastTitle = "";
 String lastLine = "";
 String lastPolyline = "";
 Latest latest;               // Numbers of the last activity
+YearLog yearLog;             // Day by day, only for a yearly goal
 String lastDateStr = "";     // Last activity date e.g. "2026-01-02"
 bool isUsbConnected = false;
 bool wasUsbConnected = false;
@@ -986,6 +988,7 @@ String isoDate(const struct tm &day) {
 
 void clearTotals() {
   totals = Totals();
+  yearLog = YearLog();
   totalsKey[0] = '\0';
   Preferences store;
   store.begin("totals", false);
@@ -1006,6 +1009,14 @@ void saveTotals() {
   
   Preferences store;
   store.begin("totals", false);
+  // Before the totals, so that a lack of room costs the route rather than the year.
+  if (yearLog.year) {
+    const std::string days = packYearLog(yearLog);
+    if (store.putBytes("days", days.data(), days.size()) != days.size()) {
+      store.remove("days");
+      USBSerial.println("Could not save the year's days");
+    }
+  }
   String json;
   serializeJson(doc, json);
   if (store.putBytes("data", json.c_str(), json.length()) != json.length()) {
@@ -1027,6 +1038,8 @@ void loadTotals() {
   size_t length = store.getBytesLength("data");
   char *json = length ? (char *)ps_malloc(length) : nullptr;
   if (json) length = store.getBytes("data", json, length);
+  std::string days(store.isKey("days") ? store.getBytesLength("days") : 0, '\0');
+  if (!days.empty()) store.getBytes("days", &days[0], days.size());
   store.end();
   if (!json) return;
   
@@ -1038,6 +1051,8 @@ void loadTotals() {
   
   strlcpy(totalsKey, key, sizeof(totalsKey));
   if (!totalsFromJson(doc, totals, latest)) lastStravaFetchEpoch = 0;  // saved by older firmware: fetch the rest now
+  const bool yearly = atoi(totalsKey) == TRACK_YEARLY;
+  if (yearly && !unpackYearLog(days, yearLog)) lastStravaFetchEpoch = 0;  // the same for the days
   lastUpdateDate = savedDate(doc["updated"] | "").c_str();
   lastTitle = doc["title"] | "";
   lastLine = doc["line"] | "";
@@ -1109,6 +1124,7 @@ void keepPeriodSummary(PeriodSummary &summary, const char *key) {
                                : String();
   lastPolyline = summary.polyline.c_str();
   latest = summary.latest;
+  yearLog = std::move(summary.days);
   
   struct tm timeinfo;
   if (getLocalTime(&timeinfo)) {
@@ -1118,11 +1134,23 @@ void keepPeriodSummary(PeriodSummary &summary, const char *key) {
   saveTotals();
 }
 
+// The distance on each pair of shoes, for the layouts that show it. The last reading stays
+// when this one fails or Strava was not asked for the permission.
+void refreshShoes() {
+  const Settings settings = settingsLoad();
+  if (!yearlyLayout(settings.layout.c_str())) return;
+  const std::vector<std::string> blocks = dashboardData(settings).blocks;
+  if (std::find(blocks.begin(), blocks.end(), "shoes") == blocks.end()) return;
+  const String shoes = stravaReadShoes(accessToken);
+  if (shoes.length() > 0 && shoes != settings.shoes) settingsSaveShoes(shoes);
+}
+
 // Returns false, leaving the previous numbers in place, unless every page was read.
 bool fetchStravaData() {
   if (!hasStravaCredentials()) {
     USBSerial.println("No Strava credentials - using placeholder data");
     totals = Totals();
+    yearLog = YearLog();
     lastTitle = "No Strava";
     lastLine = "Configure in Stravaframe Setup app";
     lastPolyline = "";
@@ -1150,6 +1178,7 @@ bool fetchStravaData() {
   }
   
   PeriodSummary summary;
+  if (TRACK_PERIOD == TRACK_YEARLY) summary.days.year = dashYear;
   
   USBSerial.print("Tracking period: ");
   switch(TRACK_PERIOD) {
@@ -1169,6 +1198,7 @@ bool fetchStravaData() {
   }
   
   keepPeriodSummary(summary, key);
+  refreshShoes();
   
   USBSerial.println("=== Strava Fetch Complete ===");
   USBSerial.print("Total activities fetched: "); USBSerial.println(totalActivities);
@@ -1197,7 +1227,16 @@ bool shouldFetchStrava() {
 }
 
 size_t numbersHash() {
-  return std::hash<std::string>{}(shownNumbers(dashboardData(settingsLoad())));
+  const Settings settings = settingsLoad();
+  const DashboardData data = dashboardData(settings);
+  std::string shown = shownNumbers(data);
+  if (yearlyLayout(settings.layout.c_str())) {
+    shown += packYearLog(data.log) + data.lastDate;
+    for (const Shoe &shoe : data.shoes) {
+      shown += shoe.name + std::to_string(std::lround(shoe.km)) + "/" + std::to_string(std::lround(shoe.limit));
+    }
+  }
+  return std::hash<std::string>{}(shown);
 }
 
 // ── Change #1: decide whether the display actually needs to be redrawn ────────
@@ -1297,15 +1336,31 @@ DashboardData dashboardData(const Settings &s) {
   }
   data.periodStats = parsePeriodStats(s.periodStats.c_str());
   data.latestStats = parseLatestStats(s.latestStats.c_str());
+  const bool heatmap = s.layout == "heatmap";
+  data.color = (heatmap ? s.heatColor : s.ledgerColor).c_str();
+  data.blocks = heatmap ? parseStats(BLOCKS, HEAT_BLOCKS, s.heatBlock.c_str())
+                        : parseStats(BLOCKS, LEDGER_BLOCKS, s.ledgerBlocks.c_str());
+  if (match && yearLog.year) data.log = yearLog;
   struct tm now;
   if (getLocalTime(&now, 0)) {
     const PeriodDay today =
         periodDay(s.trackPeriod, now.tm_year + 1900, now.tm_mon + 1, now.tm_mday, now.tm_yday, now.tm_wday);
     data.target = today.share();
     data.daysLeft = today.left();
+    if (!data.log.year) data.log.year = now.tm_year + 1900;
+    if (data.log.year == now.tm_year + 1900) data.today = now.tm_yday;
+  }
+  if (!data.log.year) data.log.year = dashYear ? dashYear : 2026;  // the calendar needs some year
+  JsonDocument shoes;
+  if (yearlyLayout(s.layout.c_str()) && !deserializeJson(shoes, s.shoes.c_str())) {
+    for (JsonObject shoe : shoes.as<JsonArray>()) {
+      data.shoes.push_back({shoe["name"] | "Shoes", shoe["distance"].as<float>() / 1000,
+                            (float)shoeLimit(s.shoeLimits.c_str(), shoe["id"] | "")});
+    }
   }
   if (match) {
     data.date = formatDate(lastDateStr.c_str(), s.dateFormat.c_str());
+    data.lastDate = lastDateStr.c_str();
     data.route = decodePolyline(lastPolyline.c_str());
   }
   data.note = match || lastDateStr.length() == 0 ? lastTitle.c_str() : "Not loaded yet";

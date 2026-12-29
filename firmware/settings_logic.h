@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cctype>
 #include <string>
 
@@ -90,6 +91,33 @@ inline bool validGoal(const std::string &type, float goal) {
 
 inline bool validNumbers(int refreshHours, int trackPeriod) {
   return refreshHours >= 1 && refreshHours <= 168 && trackPeriod >= 0 && trackPeriod <= 2;
+}
+
+// When to replace each pair of shoes, in kilometres by Strava's id: "g123=800,g456=600".
+// Pairs without a limit use the settings page's default.
+inline bool validShoeLimits(const std::string &text) {
+  std::string seen = ",";
+  for (size_t at = 0; !text.empty() && at <= text.size();) {
+    const size_t end = std::min(text.find(',', at), text.size());
+    const size_t equals = text.find('=', at);
+    if (equals == std::string::npos || equals >= end) return false;
+    const std::string id = text.substr(at, equals - at), limit = text.substr(equals + 1, end - equals - 1);
+    if (!isAlphanumeric(id) || !isNumber(limit) || limit.size() > 4) return false;
+    if (std::stoi(limit) < 50 || std::stoi(limit) > 5000 || seen.find("," + id + ",") != std::string::npos) return false;
+    seen += id + ",";
+    at = end + 1;
+  }
+  return true;
+}
+
+static const int DEFAULT_SHOE_KM = 800;
+
+// The limit chosen for one pair in a valid list of limits.
+inline int shoeLimit(const std::string &limits, const std::string &id) {
+  const std::string wanted = "," + id + "=";
+  const std::string all = "," + limits;
+  const size_t at = all.find(wanted);
+  return at == std::string::npos ? DEFAULT_SHOE_KM : std::stoi(all.substr(at + wanted.size()));
 }
 
 static const size_t MAX_REQUEST_HEAD = 4096;

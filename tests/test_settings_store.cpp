@@ -79,7 +79,8 @@ int main() {
   for (String Settings::*field : {&Settings::title, &Settings::sport, &Settings::clientId, &Settings::clientSecret,
                                   &Settings::refreshToken, &Settings::goalType, &Settings::periodStats,
                                   &Settings::latestStats, &Settings::units, &Settings::layout, &Settings::dateFormat,
-                                  &Settings::timezone}) {
+                                  &Settings::timezone, &Settings::ledgerColor, &Settings::heatColor,
+                                  &Settings::ledgerBlocks, &Settings::heatBlock, &Settings::shoeLimits}) {
     Settings edited = page;
     edited.*field = "new";
     assert(settingsChangeScreen(edited, saved));
@@ -92,6 +93,42 @@ int main() {
   page.trackPeriod = saved.trackPeriod + 1;
   assert(settingsChangeScreen(page, saved));
 
+  // Ledger and Heatmap show a whole year, whatever period was saved before them.
+  Settings yearly = settingsLoad();
+  assert(yearly.ledgerColor == "red" && yearly.heatColor == "ember");
+  assert(yearly.ledgerBlocks == "last,totals" && yearly.heatBlock == "last" && yearly.shoeLimits == "");
+  yearly.layout = "ledger";
+  yearly.trackPeriod = 1;
+  assert(settingsSave(yearly) != "");
+  yearly.trackPeriod = 0;
+  yearly.ledgerColor = "lagoon";
+  yearly.ledgerBlocks = "shoes,predict";
+  yearly.heatColor = "forest";
+  yearly.heatBlock = "totals";
+  yearly.shoeLimits = "g12=650";
+  yearly.shoes = "[]";
+  assert(settingsSave(yearly) == "");
+  Preferences::ints["trackPeriod"] = 2;
+  yearly = settingsLoad();
+  assert(yearly.trackPeriod == 0 && yearly.ledgerColor == "lagoon" && yearly.ledgerBlocks == "shoes,predict");
+  assert(yearly.heatColor == "forest" && yearly.heatBlock == "totals" && yearly.shoeLimits == "g12=650");
+  assert(yearly.shoes == "[]");
+  for (auto [field, value] : {std::pair{&Settings::ledgerColor, "forest"}, {&Settings::heatColor, "lagoon"},
+                              {&Settings::ledgerBlocks, "shoes"}, {&Settings::ledgerBlocks, "last,last"},
+                              {&Settings::heatBlock, "count"}, {&Settings::shoeLimits, "g12=5"}}) {
+    Settings refused = yearly;
+    refused.*field = value;
+    assert(settingsSave(refused) != "");
+    Preferences::strings[field == &Settings::ledgerColor ? "ledgerColor" : field == &Settings::heatColor ? "heatColor"
+                         : field == &Settings::ledgerBlocks ? "ledgerBlocks" : field == &Settings::heatBlock ? "heatBlock"
+                         : "shoeLimits"] = value;
+  }
+  yearly = settingsLoad();
+  assert(yearly.ledgerColor == "red" && yearly.heatColor == "ember");
+  assert(yearly.ledgerBlocks == "last,totals" && yearly.heatBlock == "last" && yearly.shoeLimits == "");
+  Preferences::strings["layout"] = "classic";
+  assert(settingsLoad().trackPeriod == 2);
+
   // Damaged values load as their defaults.
   Preferences::strings["goalType"] = "steps";
   Preferences::strings["periodStats"] = "count";
@@ -103,7 +140,8 @@ int main() {
   assert(s.goal == 1000 && s.goalCount == 100);
 
   // Forgetting only reports success when the values are really gone.
-  Preferences::strings = {{"ssid", "Home"}, {"password", "p"}, {"clientSecret", "s"}, {"refreshToken", "t"}};
+  Preferences::strings = {{"ssid", "Home"}, {"password", "p"}, {"clientSecret", "s"}, {"refreshToken", "t"},
+                          {"shoes", "[]"}};
   Preferences::stuck = true;
   assert(!settingsForgetSecrets());
   Preferences::stuck = false;

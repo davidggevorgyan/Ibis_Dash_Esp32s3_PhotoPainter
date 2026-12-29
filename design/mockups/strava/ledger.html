@@ -1,0 +1,55 @@
+<!doctype html><meta charset="utf-8"><title>A · Ledger</title><body><script src="../unique/ink.js"></script><script src="common.js"></script>
+<script>
+const DEFAULTS = {Run: ['pb', 'shoes'], Walk: ['shoes', 'totals'], Hike: ['shoes', 'totals'],
+  Ride: ['totals', 'last'], Swim: ['totals', 'last']}[SPORT];
+const upper = chosen('top', DEFAULTS[0]);
+let lower = chosen('bottom', DEFAULTS[1]);
+if (lower === upper) lower = DEFAULTS.find(id => id !== upper);
+mock(() => {
+  header(`${sport.title} 2026`);
+
+  write('distance', PROGRESS.total, 24, 146, T.ink);
+  const side = Math.round(Math.max(measure('distance', PROGRESS.total) + 52, 200)), room = 516 - side;
+  const goal = `of ${PROGRESS.goal}`, rest = `${PROGRESS.percent}% of goal  -  ${PROGRESS.rest}`;
+  const status = `${PROGRESS.gap} ${PROGRESS.pace}`;
+  write(fit(goal, room, ['unit', 'text', 'label']), goal, side, 96, T.ink);
+  // A long amount drops the percentage rather than running into the column beside it.
+  const shown = measure('label', rest) <= room ? rest : PROGRESS.rest;
+  write(fit(shown, room, ['text', 'label']), shown, side, 124, T.ink);
+  paceTag(fit(status, room, ['text', 'label']), status, side, 150);
+
+  // The year adding up against the goal pace.
+  const most = Math.max(GOAL, YEAR.totals[TYPE]) * 1.04;
+  const px = day => 66 + day / 364 * 444, py = value => 346 - value / most * 172;
+  const rough = most / 4.5, power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].find(n => n * power >= rough) * power;
+  for (let value = 0; value <= most; value += step) {
+    line([[66, py(value)], [510, py(value)]], 1, T.ink, [2, 4]);
+    write('label', most >= 10000 && value ? `${value / 1000}k` : String(value), 56, py(value) + 6, T.ink, {align: 'right'});
+  }
+  let total = 0;
+  const run = YEAR.daily.slice(0, TODAY + 1).map((v, i) => [px(i), py(total += v)]);
+  poly([[66, py(0)], ...run, [px(TODAY), py(0)]], T.area(py(total), py(0)));
+  line(run, 3, T.line);
+  line([[66, py(0)], [510, py(GOAL)]], 2, T.ink, [8, 8]);
+  disc(...run[TODAY], 13, T.dot[0]);
+  disc(...run[TODAY], 9, T.dot[1]);
+  MONTHS.forEach((m, i) => write('label', m, 66 + i * 37, 368, T.ink));
+
+  rect(528, 72, 2, 392, T.rule);
+
+  BLOCKS[upper].draw(96, 56);
+  BLOCKS[lower].draw(292, 56);
+
+  rect(24, 382, 486, 2, T.rule);
+  heading({distance: 'WEEKLY KM', time: 'WEEKLY HOURS', count: `WEEKLY ${SPORT.toUpperCase()}S`,
+    elevation: 'WEEKLY CLIMB'}[TYPE], 24, 406);
+  const top = Math.max(...YEAR.weeks);
+  write('label', `Best week ${amount(TYPE, Math.round(top))}`, 510, 406, T.ink, {align: 'right'});
+  const bars = T.bars(416, 466);
+  YEAR.weeks.forEach((v, i) => {
+    const h = v / top * 50;
+    rect(24 + i * 9.2, 466 - h, 7, h, bars);
+  });
+}).then(() => picker([['top', 'Top block', upper], ['bottom', 'Bottom block', lower]]));
+</script>

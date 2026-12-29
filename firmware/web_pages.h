@@ -83,6 +83,14 @@ details[open]>summary::after{transform:rotate(225deg);margin-top:4px}
 dialog{border:0;border-radius:18px;padding:0;width:min(860px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow:auto;color:var(--ink)}
 dialog::backdrop{background:#14161280}
 dialog>div{padding:22px}
+.colors{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.colors button{flex:1 1 90px;width:auto;margin:0;padding:7px;background:var(--surface);color:var(--ink);border:2px solid var(--border);font-size:13px}
+.colors button:hover{border-color:#a5a99f}
+.colors button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
+.colors span{display:block;height:14px;margin-bottom:5px;border:1px solid var(--border);border-radius:4px}
+.notice{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--accent-soft);font-size:14px}
+.notice p{margin:0}
+.notice button{margin-top:10px}
 .thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
 .thumbs button{margin:0;padding:6px;background:var(--surface);color:var(--ink);border:2px solid var(--border);font-size:13px}
 .thumbs button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
@@ -128,9 +136,15 @@ dialog>div{padding:22px}
 <div class="frame" id="frame"><canvas id="picture" width="800" height="480" role="img" aria-label="Preview of your frame"></canvas></div>
 <p class="help" id="note" role="status"></p>
 <div id="stats" hidden>
-<p class="group">Next to your goal</p><div class="two" id="periodStats"></div>
-<p class="group">Last activity</p><div class="two" id="latestStats"></div>
+<div><p class="group">Next to your goal</p><div class="two" id="periodStats"></div></div>
+<div><p class="group">Last activity</p><div class="two" id="latestStats"></div></div>
+<div><p class="group">Blocks</p><div class="two" id="ledgerBlocks"></div></div>
+<div><div class="two" id="heatBlock"></div></div>
 </div>
+<div id="shoeNotice" class="notice" hidden><p id="shoeText"></p>
+<button type="button" id="allowShoes" class="secondary small">Reconnect Strava</button></div>
+<div id="colorRow" hidden><p class="group" id="colorLabel">Colours</p>
+<div class="colors" id="colors" role="group" aria-labelledby="colorLabel"></div></div>
 <div class="between"><span>Layout: <b id="layoutName"></b></span><button type="button" id="changeLayout" class="secondary small">Change layout</button></div>
 </section>
 
@@ -142,8 +156,9 @@ dialog>div{padding:22px}
 <div class="amount"><label for="goal">Goal</label>
 <div class="pair"><input id="goal" type="number" required><select id="goalType" aria-label="What the goal counts"></select></div></div>
 <div><label for="trackPeriod">Every</label>
-<select id="trackPeriod"><option value="0">Year</option><option value="1">Month</option><option value="2">Week</option></select></div>
+<select id="trackPeriod"></select></div>
 </div>
+<p class="help" id="yearly" hidden>This layout shows a whole year, so its goal is for the year.</p>
 </section>
 
 <section class="card rows">
@@ -158,6 +173,13 @@ dialog>div{padding:22px}
 <div><label for="refreshHours">Refresh every (hours)</label><input id="refreshHours" type="number" min="1" max="168" required></div>
 <div><label for="timezone">Time zone</label><select id="timezone"></select></div>
 <p class="help wide">A longer refresh interval helps your battery go further.</p>
+</div>
+</details>
+<details id="shoesRow" hidden>
+<summary><h2>Shoes</h2><span id="shoesNow"></span></summary>
+<div class="body">
+<p class="help">When to replace each pair. The frame shows how much of that distance is used.</p>
+<div class="two" id="shoeLimits"></div>
 </div>
 </details>
 </section>
@@ -241,7 +263,8 @@ const wait = ms => new Promise(done => setTimeout(done, ms));
 // What Save sends, under the names of the API. Goals are kept in km, hours, activities and metres,
 // so that switching units never changes them.
 const NAMES = ['title','sport','goalType','goal','goalTime','goalCount','goalElev','periodStats','latestStats',
-  'units','refreshHours','trackPeriod','layout','dateFormat','timezone'];
+  'units','refreshHours','trackPeriod','layout','dateFormat','timezone',
+  'ledgerColor','heatColor','ledgerBlocks','heatBlock','shoeLimits'];
 const GOALS = {
   distance: {name: 'goal', max: 100000},
   time: {name: 'goalTime', max: 8784},
@@ -251,12 +274,19 @@ const GOALS = {
 const STATS = {
   periodStats: {names: 'periodStatNames', part: 'period', label: 'Goal stat'},
   latestStats: {names: 'latestStatNames', part: 'latest', label: 'Last activity stat'},
+  ledgerBlocks: {names: 'blockNames', part: 'block', label: 'Block', layout: 'ledger'},
+  heatBlock: {names: 'blockNames', part: 'block', label: 'Block', layout: 'heatmap'},
 };
+// Layouts with colours to choose. They have blocks instead of single numbers.
+const COLORS = {ledger: 'ledgerColor', heatmap: 'heatColor'};
+const INKS = {K: '#1c1c1c', W: '#fff', Y: '#f5d000', R: '#c8261b', G: '#2f8a4c', B: '#2456b0'};
+const SHOE_LIMIT = {usual: 800, min: 50, max: 5000};  // km
 let info;        // the answer of GET /api/settings, with the names of everything there is to choose
 let saved = {};
 let now = {};    // as shown on the page
 let kept = {};   // unsaved changes, put back after logging in again
 let slots = [];  // {group, index, part, spot, mark, select}: one stat, on the picture (with its outline) and in the list
+let otherPeriod;  // what the goal was for before a layout that shows a whole year was picked
 let parts = [];  // where the picture has them; empty when it is only a sample
 
 const changes = () => Object.fromEntries(NAMES.filter(name => now[name] !== saved[name]).map(name => [name, now[name]]));
@@ -272,6 +302,9 @@ function setOptions(select, options, value) {
   }
   select.value = value;
 }
+
+const shows = group => STATS[group].layout ? STATS[group].layout === now.layout : !COLORS[now.layout];
+const yearly = id => !!info.layouts.find(layout => layout.id === id).yearly;
 
 const usable = group => info[STATS[group].names].filter(stat =>
   (!stat.sports || stat.sports.includes(now.sport)) && !(group === 'periodStats' && stat.id === goalType()));
@@ -297,6 +330,91 @@ function chooseStat({group, index}, id) {
   update();
 }
 
+function chooseLayout(id) {
+  if (yearly(id) && !yearly(now.layout)) {
+    otherPeriod = now.trackPeriod;
+    now.trackPeriod = 0;
+  } else if (!yearly(id) && otherPeriod !== undefined) {
+    now.trackPeriod = otherPeriod;
+    otherPeriod = undefined;
+  }
+  now.layout = id;
+  update();
+}
+
+function showColors() {
+  const name = COLORS[now.layout];
+  $('colorRow').hidden = !name;
+  if (!name) return;
+  if ($('colors').dataset.of !== name) {
+    $('colors').dataset.of = name;
+    $('colors').replaceChildren(...info[name + 's'].map(color => {
+      const button = document.createElement('button');
+      const strip = document.createElement('span');
+      const size = 100 / color.inks.length;
+      strip.style.background = 'linear-gradient(90deg,' + [...color.inks].map((ink, i) =>
+        INKS[ink] + ' ' + i * size + '% ' + (i + 1) * size + '%').join() + ')';
+      button.type = 'button';
+      button.value = color.id;
+      button.append(strip, color.name);
+      button.onclick = () => {
+        now[name] = color.id;
+        update();
+      };
+      return button;
+    }));
+  }
+  for (const button of $('colors').children) button.setAttribute('aria-pressed', button.value === now[name]);
+}
+
+// ----- Shoes -----
+
+const shoesShown = () => Object.keys(STATS).some(group => STATS[group].layout && shows(group) && shownStats(group).includes('shoes'));
+const shoeLimits = () => Object.fromEntries(now.shoeLimits.split(',').filter(Boolean).map(entry => entry.split('=')));
+
+function showShoes() {
+  const shown = shoesShown();
+  const {shoes} = info;
+  const text = !shown ? '' :
+    !info.refreshTokenSet ? 'Your shoes appear here once Strava is connected.' :
+    !shoes ? 'To show your shoes, Strava needs one more permission from you.' :
+    !shoes.length ? 'Strava has no shoes of yours yet. Add them there under My Gear, then reconnect.' : '';
+  $('shoeNotice').hidden = !text;
+  $('shoeText').textContent = text;
+  $('allowShoes').textContent = info.refreshTokenSet ? 'Reconnect Strava' : 'Connect Strava';
+  $('shoesRow').hidden = !shown || !!text;
+  if ($('shoesRow').hidden) return;
+  $('shoesNow').textContent = shoes.length === 1 ? '1 pair' : shoes.length + ' pairs';
+  const list = shoes.map(shoe => shoe.id + shoe.name + shoe.distance).join() + now.units;
+  if ($('shoeLimits').dataset.of === list) return;
+  $('shoeLimits').dataset.of = list;
+  const unit = miles() ? 1.609344 : 1;
+  const name = miles() ? 'miles' : 'km';
+  $('shoeLimits').replaceChildren(...shoes.map((shoe, i) => {
+    const field = document.createElement('div');
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    label.textContent = shoe.name + ', ' + Math.round(shoe.distance / 1000 / unit) + ' ' + name + ' so far';
+    label.htmlFor = input.id = 'shoe' + i;
+    input.type = 'number';
+    input.required = true;
+    input.min = Math.ceil(SHOE_LIMIT.min / unit);
+    input.max = Math.floor(SHOE_LIMIT.max / unit);
+    input.value = Math.round((shoeLimits()[shoe.id] || SHOE_LIMIT.usual) / unit);
+    input.oninput = () => {
+      if (!input.validity.valid) return;
+      const limits = {...shoeLimits(), [shoe.id]: Math.round(input.value * unit)};
+      // Only the shoes still in use, so that the list doesn't grow for ever.
+      now.shoeLimits = shoes.filter(({id}) => limits[id]).map(({id}) => id + '=' + limits[id]).join();
+      update(700);
+    };
+    // The browser can't point at a wrong field inside a closed row.
+    input.addEventListener('invalid', () => { $('shoesRow').open = true; });
+    field.append(label, input);
+    return field;
+  }));
+}
+
 function showGoal() {
   const {name, max} = GOALS[goalType()];
   const unit = goalUnit();
@@ -313,6 +431,8 @@ function showGoal() {
 // Shows `now` everywhere but in the field being typed in, then asks for a new picture.
 function update(delay = 0) {
   const typing = document.activeElement;
+  setOptions($('trackPeriod'), yearly(now.layout) ? [[0, 'Year']] : [[0, 'Year'], [1, 'Month'], [2, 'Week']], now.trackPeriod);
+  $('yearly').hidden = !yearly(now.layout);
   for (const name of ['title','sport','units','refreshHours','trackPeriod','dateFormat','timezone']) {
     if ($(name) !== typing || typing.tagName === 'SELECT') $(name).value = now[name];
   }
@@ -329,6 +449,8 @@ function update(delay = 0) {
   }
   $('layoutName').textContent = info.layouts.find(layout => layout.id === now.layout).name;
   for (const button of $('layouts').children) button.setAttribute('aria-pressed', button.value === now.layout);
+  showColors();
+  showShoes();
   $('moreNow').textContent = (miles() ? 'Miles' : 'Kilometres') + ', ' + $('dateFormat').selectedOptions[0].text +
     ', every ' + (+now.refreshHours === 1 ? 'hour' : now.refreshHours + ' hours') +
     ', ' + (now.timezone || 'UTC').split('/').pop().replaceAll('_', ' ') + ' time';
@@ -415,7 +537,7 @@ function placeSpots() {
   if (!width) return;
   const scale = width / 800;
   const places = slots.map(slot => {
-    const part = parts.find(part => part.name === slot.part);
+    const part = shows(slot.group) && parts.find(part => part.name === slot.part);
     if (!part) return null;
     // A little larger than the number, so the outline doesn't run through it.
     // The place to tap is a finger wide where there is room for that.
@@ -428,8 +550,10 @@ function placeSpots() {
   const found = places.filter(Boolean);
   found.forEach((a, i) => found.slice(i + 1).forEach(b => separate(a, b)));
   const onPicture = found.length > 0;
+  const what = COLORS[now.layout] ? 'block' : 'number';
   $('stats').hidden = onPicture;
-  $('hint').textContent = onPicture ? 'Click an outlined number to change it.' : 'Choose the numbers in the list below the picture.';
+  for (const group in STATS) $(group).parentNode.hidden = !shows(group);
+  $('hint').textContent = onPicture ? 'Click an outlined ' + what + ' to change it.' : 'Choose the ' + what + 's in the list below the picture.';
   slots.forEach(({spot, mark, select}, i) => {
     const place = places[i];
     const focused = document.activeElement;
@@ -537,6 +661,14 @@ async function finishRedirect() {
   if (code) await connectStrava({code, state});
 }
 
+// Asks for the shoes only when they are used: Strava has that as a separate, wider permission.
+async function askStrava() {
+  const {url} = await api('GET', '/api/strava/url' + (shoesShown() || info.shoes ? '?shoes=1' : ''));
+  $('authlink').href = url;
+  $('strava').hidden = false;
+  $('authlink').focus();
+}
+
 async function connectStrava(data) {
   say('Connecting...');
   await api('POST', '/api/strava/code', data);
@@ -570,9 +702,8 @@ async function load() {
     button.value = layout.id;
     button.append(image, layout.name);
     button.onclick = () => {
-      now.layout = layout.id;
       $('gallery').close();
-      update();
+      chooseLayout(layout.id);
     };
     return button;
   }));
@@ -580,14 +711,14 @@ async function load() {
   slots = [];
   for (const group in STATS) {
     $(group).replaceChildren();
-    now[group].split(',').forEach((id, index) => {
+    now[group].split(',').forEach((id, index, all) => {
       const {part, label} = STATS[group];
       const slot = {group, index, part: part + (index + 1), spot: document.createElement('select'),
         mark: document.createElement('span'), select: document.createElement('select')};
       const field = document.createElement('div');
       const name = document.createElement('label');
-      name.textContent = label + ' ' + (index + 1);
-      name.htmlFor = slot.select.id = slot.part;
+      name.textContent = all.length > 1 ? label + ' ' + (index + 1) : label;
+      name.htmlFor = slot.select.id = group + (index + 1);
       field.append(name, slot.select);
       $(group).append(field);
       slot.spot.className = 'spot';
@@ -601,6 +732,8 @@ async function load() {
   }
   parts = [];
   drawn = undefined;
+  otherPeriod = undefined;
+  delete $('shoeLimits').dataset.of;
   showConnections(info);
   $('stravaRow').open = !info.refreshTokenSet;
   $('wifiRow').open = !info.ssid;
@@ -609,7 +742,11 @@ async function load() {
 
 // Everything that is not part of Save, so that unsaved changes stay.
 async function showConnections(s) {
-  s = s || await api('GET', '/api/settings');
+  if (!s) {
+    s = await api('GET', '/api/settings');
+    for (const name of ['clientID','clientSecretSet','refreshTokenSet','shoes']) info[name] = s[name];
+    update();
+  }
   $('clientID').value = s.clientID;
   $('clientSecret').value = '';
   $('ssid').value = s.ssid;
@@ -719,9 +856,27 @@ on('settings', 'submit', async () => {
 on('connect', 'submit', async () => {
   await api('POST', '/api/settings', {clientID: $('clientID').value, clientSecret: $('clientSecret').value});
   await showConnections();
-  const {url} = await api('GET', '/api/strava/url');
-  $('authlink').href = url;
-  $('strava').hidden = false;
+  await askStrava();
+});
+on('allowShoes', 'click', async () => {
+  $('stravaRow').open = true;
+  if (!info.clientID || !info.clientSecretSet) return $('clientID').focus();
+  await askStrava();
+});
+// Strava is approved in another tab, which gets the answer. This one notices when it is looked at again.
+addEventListener('focus', async () => {
+  if ($('ready').hidden || $('strava').hidden) return;
+  try {
+    const {shoes, refreshTokenSet} = await api('GET', '/api/settings');
+    if (refreshTokenSet === info.refreshTokenSet && JSON.stringify(shoes) === JSON.stringify(info.shoes)) return;
+    Object.assign(info, {shoes, refreshTokenSet});
+    $('refreshTokenSet').textContent = 'Connected';
+    $('strava').hidden = true;
+    update();
+    previewLater();
+  } catch (error) {
+    // The frame may be busy; the next look tries again.
+  }
 });
 on('finish', 'submit', async () => {
   await connectStrava({code: $('pasted').value});

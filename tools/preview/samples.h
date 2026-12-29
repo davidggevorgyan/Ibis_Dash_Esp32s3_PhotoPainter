@@ -2,11 +2,51 @@
 #pragma once
 #include <GxEPD2.h>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
 
 #include "dashboard.h"
+
+// A made-up year up to today that adds up to the totals, the same every time.
+static YearLog sampleLog(const DashboardData &data) {
+  YearLog log;
+  log.year = 2026;
+  const int count = std::min(data.totals.count, data.today + 1);
+  if (count <= 0) return log;
+  auto noise = [](int i) { return (i * 7919 % 101) / 101.0f; };
+
+  std::vector<std::pair<float, int>> scores;  // the days with an activity are the highest
+  for (int i = 0; i <= data.today; i++) {
+    const int weekday = (i + firstWeekday(log.year)) % 7;
+    const bool habit = weekday == 1 || weekday == 3 || weekday == 6;
+    scores.push_back({i >= 250 && i < 273 ? 9 : noise(i) * 0.7f + habit, i});
+  }
+  std::sort(scores.rbegin(), scores.rend());
+
+  std::vector<std::pair<int, float>> chosen;  // day and how long compared to the others
+  float all = 0;
+  for (int i = 0; i < count; i++) {
+    const int day = scores[i].second;
+    const bool sunday = (day + firstWeekday(log.year)) % 7 == 6;
+    const float size = (0.6f + noise(day + 17) * 0.8f) * (sunday ? 1.8f : 1);
+    chosen.push_back({day, size});
+    all += size;
+  }
+  for (const auto &activity : chosen) {
+    int day = activity.first, month = 0;
+    for (; day >= daysInMonth(log.year, month); month++) day -= daysInMonth(log.year, month);
+    char date[16];
+    snprintf(date, sizeof(date), "%d-%02d-%02d", log.year, month + 1, day + 1);
+    const float share = activity.second / all;
+    log.add(date, data.totals.distance * share, data.totals.hours * share * 3600,
+            std::max(data.totals.elevation, 0.0f) * share, false);
+  }
+  log.bestKm = 10;
+  log.bestSeconds = 2710;
+  return log;
+}
 
 static DashboardData typical() {
   DashboardData data;
@@ -34,6 +74,10 @@ static DashboardData typical() {
     float a = i * 6.2831853f / 120, r = 1 + 0.18f * sinf(5 * a);
     data.route.push_back({52.0f + 0.01f * r * sinf(a), 4.0f + 0.016f * r * cosf(a)});
   }
+  data.today = 357;
+  data.lastDate = "2026-12-24";
+  data.shoes = {{"Pegasus 41", 612, 800}, {"Endorphin Speed 3", 530, 600}, {"Trail Glove", 120, 800}};
+  data.log = sampleLog(data);
   return data;
 }
 
@@ -116,9 +160,14 @@ static std::vector<Case> cases() {
   DashboardData milesRide = longText;
   milesRide.miles = true;
 
-  return {{"", typical()},       {"goal_passed", passed},        {"empty", empty},
-          {"long_text", longText}, {"low_battery", low},         {"miles", miles},
-          {"miles_passed", milesPassed}, {"miles_ride", milesRide},
-          {"goal_time", time},     {"goal_count", count},         {"goal_climb", climb},
-          {"swim", swim}};
+  empty.lastDate = "";
+  empty.shoes.clear();
+
+  std::vector<Case> all = {{"", typical()},       {"goal_passed", passed},        {"empty", empty},
+                           {"long_text", longText}, {"low_battery", low},         {"miles", miles},
+                           {"miles_passed", milesPassed}, {"miles_ride", milesRide},
+                           {"goal_time", time},     {"goal_count", count},         {"goal_climb", climb},
+                           {"swim", swim}};
+  for (Case &c : all) c.data.log = sampleLog(c.data);
+  return all;
 }

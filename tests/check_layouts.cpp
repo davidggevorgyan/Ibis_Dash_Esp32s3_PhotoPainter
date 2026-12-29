@@ -159,7 +159,8 @@ class CheckCanvas : public Canvas, public Parts {
         problems.insert(where() + " uses a font without '" + std::string(1, c) + "'");
       }
     }
-    if (where() != "title" && text.find("...") != std::string::npos) {
+    // Shoe names are the only other text a user writes.
+    if (where() != "title" && where().compare(0, 5, "block") && text.find("...") != std::string::npos) {
       problems.insert(where() + " is shortened with \"...\"");
     }
   }
@@ -187,6 +188,65 @@ static void setLongest(DashboardData &data) {
   data.goal = data.goalType == "time" ? 8784 : data.goalType == "count" ? 10000 : data.goalType == "elevation" ? 300000 : 100000;
   data.totals = {88888 * km, 8784, 888888 * metre, 888888, 8888};
   data.latest = {888.8f * km, 99 * 3600 + 59 * 60 + 59, 88.8f * km, 188.8f * km, 88888 * metre, 250, 2488, 2488, 2488, 250, true};
+  // Every day as full as the log goes.
+  data.log.days.assign(LOG_DAYS, {65535, 65535, 65535, 65535});
+  data.log.bestKm = 3;
+  data.log.bestSeconds = 3 * 3599;
+  data.shoes.assign(3, {"WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", 88888 * km, 5000});
+}
+
+// Ledger and Heatmap: every block in every place and every colour, for all sports, units and goals.
+static void addYearCases(const std::function<void(const std::string &, const DashboardData &)> &add) {
+  int number = 0;
+  for (const char *sport : {"Run", "Ride", "Swim", "Hike", "Walk"}) {
+    std::vector<std::string> usable;
+    for (const StatInfo &block : BLOCKS) {
+      if (statApplies(block, sport)) usable.push_back(block.id);
+    }
+    for (const char *goalType : GOAL_TYPES) {
+      if (goalTypeFor(goalType, sport) != goalType) continue;
+      for (bool miles : {false, true}) {
+        for (const char *kind : {"typical", "longest", "empty", "new year"}) {
+          for (const std::string &first : usable) {
+            for (const std::string &second : usable) {
+              if (first == second) continue;
+              DashboardData data = typical();
+              data.sport = sport;
+              data.goalType = goalType;
+              data.miles = miles;
+              data.goal = data.goalType == "time" ? 200 : data.goalType == "count" ? 220
+                        : data.goalType == "elevation" ? 20000 : 2400;
+              data.blocks = {first, second};
+              if (!strcmp(kind, "longest")) setLongest(data);
+              if (!strcmp(kind, "empty")) {
+                data.totals = Totals();
+                data.latest = Latest();
+                data.lastDate = "";
+                data.shoes.clear();
+                data.target = -1;
+                data.today = -1;
+                data.log = sampleLog(data);
+              }
+              // A leap year with a week more than others, on its first and last day.
+              if (!strcmp(kind, "new year")) {
+                data.log = YearLog();
+                data.log.year = 2040;
+                data.today = number % 2 ? 0 : 365;
+                data.log.add(number % 2 ? "2040-01-01" : "2040-12-31", 10, 3600, 100, true);
+              }
+              static const char *const LEDGER[] = {"red", "lagoon", "ember", "coast", "sun"};
+              static const char *const HEAT[] = {"ember", "spectrum", "red", "coast", "forest"};
+              data.color = (number / 5 % 2 ? HEAT : LEDGER)[number % 5];
+              number++;
+              add(std::string("year ") + kind + " " + sport + " " + goalType + (miles ? " mi " : " km ") + first + " " +
+                      second,
+                  data);
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 // Every stat in every place, for all sports, units and goals, with all kinds of numbers.
@@ -305,6 +365,7 @@ static std::vector<Case> hardCases() {
     }
   }
   addStatCases(add);
+  addYearCases(add);
   for (const char *note : {"No activities yet", "Strava not connected", "Strava error"}) {
     for (const char *sport : {"Run", "Swim"}) {
       DashboardData data = typical();
@@ -355,6 +416,8 @@ static std::vector<std::string> expectedParts(const std::string &layout) {
                                "route"});
   }
   if (layout == "classic" || layout == "editorial") parts.push_back("date");
+  if (layout == "ledger" || layout == "heatmap") parts.insert(parts.end(), {"title", "progress", "block1"});
+  if (layout == "ledger") parts.push_back("block2");
   return parts;
 }
 

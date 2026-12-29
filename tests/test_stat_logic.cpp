@@ -125,6 +125,11 @@ static void choices() {
   assert((parseLatestStats("cadence,pace,distance") == Ids{"cadence", "pace", "distance"}));
   assert(parseLatestStats("distance,pace,weekly").empty() && parseLatestStats("distance,pace").empty());
 
+  // Blocks step in for each other like stats do, for sports without shoes or race times.
+  assert((statsToShow(BLOCKS, {"shoes", "predict"}, "Run", "") == Ids{"shoes", "predict"}));
+  assert((statsToShow(BLOCKS, {"shoes", "predict"}, "Walk", "") == Ids{"shoes", "last"}));
+  assert((statsToShow(BLOCKS, {"shoes", "last"}, "Swim", "") == Ids{"totals", "last"}));
+  assert((statsToShow(BLOCKS, {"predict", "shoes"}, "Ride", "") == Ids{"last", "totals"}));
   // A stat that does not apply makes room for the first one not shown yet.
   assert((statsToShow(PERIOD_STATS, {"count", "time"}, "Run", "count") == Ids{"distance", "time"}));
   assert((statsToShow(PERIOD_STATS, {"work", "elevation"}, "Swim", "distance") == Ids{"count", "time"}));

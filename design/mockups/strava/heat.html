@@ -1,0 +1,58 @@
+<!doctype html><meta charset="utf-8"><title>B · Heat</title><body><script src="../unique/ink.js"></script><script src="common.js"></script>
+<script>
+const block = chosen('block', 'last');
+mock(() => {
+  header('2026, DAY BY DAY');
+
+  // The goal first, then two totals it does not already show.
+  const names = {count: `${SPORT.toUpperCase()}S`, time: 'TIME', distance: 'DISTANCE'};
+  const others = Object.keys(names).filter(type => type !== TYPE).slice(0, 2);
+  const stats = [
+    [`${PROGRESS.total} ${unit(TYPE, PROGRESS.total)}`,
+      `${PROGRESS.gap} ${PROGRESS.ahead ? 'ahead' : 'behind'}`.toUpperCase()],
+    ...others.map(type => [type === 'count' ? total(type) : `${total(type)} ${unit(type)}`, names[type]]),
+    [`${YEAR.streak} days`, 'LONGEST STREAK']];
+  stats.forEach(([value, name], i) => {
+    const x = 24 + i * 196;
+    write(fit(value, 180, ['value', 'unit']), value, x, 102, T.ink);
+    if (!i) paceTag('label', name, x, 136, {spacing: 2});
+    else write('label', name, x, 136, T.head, {spacing: 2});
+  });
+
+  // Darker means more time run that day.
+  const shade = minutes => T.shades[!minutes ? 0 : minutes < 40 ? 1 : minutes < 60 ? 2 : minutes < 90 ? 3 : 4];
+  let day = 0;
+  MONTHS.forEach((m, i) => {
+    write('label', m, 42 + Math.floor((day + FIRST_WEEKDAY) / 7) * 14, 166, T.ink);
+    day += DAYS_IN[i];
+  });
+  ['M', '', 'W', '', 'F', '', 'S'].forEach((d, i) => write('label', d, 20, 188 + i * 17, T.ink));
+  YEAR.minutes.forEach((minutes, i) => {
+    if (i > TODAY) return;
+    const slot = i + FIRST_WEEKDAY;
+    rect(42 + Math.floor(slot / 7) * 14, 174 + slot % 7 * 17, 12, 15, shade(minutes));
+  });
+
+  heading('TIME PER DAY', 42, 318);
+  ['Rest', 'Under 40 min', '40-60 min', '60-90 min', '90 min +'].forEach((name, i) => {
+    const x = [190, 270, 408, 522, 636][i];
+    rect(x, 303, 16, 16, T.shades[i]);
+    write('label', name, x + 24, 318, T.ink);
+  });
+
+  rect(24, 334, 752, 2, T.rule);
+  heading({distance: 'KM PER MONTH', time: 'HOURS PER MONTH', count: `${SPORT.toUpperCase()}S PER MONTH`,
+    elevation: 'METRES CLIMBED PER MONTH'}[TYPE], 24, 360);
+  const top = Math.max(...YEAR.months), bars = T.bars(386, 448);
+  YEAR.months.forEach((v, i) => {
+    const x = 24 + i * 40, h = v / top * 62;
+    rect(x + 4, 448 - h, 30, h, bars);
+    const shown = v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v));
+    write('label', shown, x + 19, 442 - h, T.ink, {align: 'center'});
+    write('label', MONTHS[i][0], x + 19, 468, T.ink, {align: 'center'});
+  });
+
+  rect(524, 348, 2, 120, T.rule);
+  BLOCKS[block].draw(360, 34);
+}).then(() => picker([['block', 'Block', block]]));
+</script>

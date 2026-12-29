@@ -15,6 +15,8 @@ static bool put(Preferences &prefs, const char *key, const String &value) {
   return prefs.putString(key, value) == value.length();
 }
 
+static bool validBlocks(const String &ids, size_t slots) { return !parseStats(BLOCKS, slots, ids.c_str()).empty(); }
+
 static float loadGoal(Preferences &prefs, const char *key, const char *type, float fallback) {
   const float goal = prefs.getFloat(key, fallback);
   return validGoal(type, goal) ? goal : fallback;
@@ -50,6 +52,18 @@ Settings settingsLoad() {
   if (!validDateFormat(s.dateFormat.c_str())) s.dateFormat = DATE_FORMATS[0];
   s.timezone     = prefs.getString("timezone", "");
   if (!validTimezone(s.timezone.c_str())) s.timezone = "";
+  if (yearlyLayout(s.layout.c_str())) s.trackPeriod = 0;
+  s.ledgerColor  = prefs.getString("ledgerColor", "");
+  if (!validColor(LEDGER_COLORS, s.ledgerColor.c_str())) s.ledgerColor = LEDGER_COLORS[0].id;
+  s.heatColor    = prefs.getString("heatColor", "");
+  if (!validColor(HEAT_COLORS, s.heatColor.c_str())) s.heatColor = HEAT_COLORS[0].id;
+  s.ledgerBlocks = prefs.getString("ledgerBlocks", "");
+  if (!validBlocks(s.ledgerBlocks, LEDGER_BLOCKS)) s.ledgerBlocks = "last,totals";
+  s.heatBlock    = prefs.getString("heatBlock", "");
+  if (!validBlocks(s.heatBlock, HEAT_BLOCKS)) s.heatBlock = "last";
+  s.shoeLimits   = prefs.getString("shoeLimits", "");
+  if (!validShoeLimits(s.shoeLimits.c_str())) s.shoeLimits = "";
+  s.shoes        = prefs.getString("shoes", "");
   prefs.end();
   return s;
 }
@@ -63,6 +77,14 @@ String settingsProblem(const Settings &incoming, const Settings &saved) {
   if (!validGoal("time", incoming.goalTime)) return "The time goal must be 1-8784 hours";
   if (!validGoal("count", incoming.goalCount)) return "The activities goal must be a whole number, 1-10000";
   if (!validGoal("elevation", incoming.goalElev)) return "The elevation goal must be 1-300000 m";
+  if (yearlyLayout(incoming.layout.c_str()) && incoming.trackPeriod != 0) return "This layout needs a yearly goal";
+  if (!validColor(LEDGER_COLORS, incoming.ledgerColor.c_str()) || !validColor(HEAT_COLORS, incoming.heatColor.c_str())) {
+    return "Unknown colours";
+  }
+  if (!validBlocks(incoming.ledgerBlocks, LEDGER_BLOCKS) || !validBlocks(incoming.heatBlock, HEAT_BLOCKS)) {
+    return "Choose two different blocks for Ledger and one for Heatmap";
+  }
+  if (!validShoeLimits(incoming.shoeLimits.c_str())) return "Shoes last 50-5000 km";
   if (parsePeriodStats(incoming.periodStats.c_str()).empty() || parseLatestStats(incoming.latestStats.c_str()).empty()) {
     return "Choose two different numbers for the period and three for the latest activity";
   }
@@ -82,7 +104,9 @@ bool settingsChangeScreen(const Settings &incoming, const Settings &saved) {
          incoming.periodStats != saved.periodStats || incoming.latestStats != saved.latestStats ||
          incoming.units != saved.units || incoming.trackPeriod != saved.trackPeriod ||
          incoming.layout != saved.layout || incoming.dateFormat != saved.dateFormat ||
-         incoming.timezone != saved.timezone;
+         incoming.timezone != saved.timezone || incoming.ledgerColor != saved.ledgerColor ||
+         incoming.heatColor != saved.heatColor || incoming.ledgerBlocks != saved.ledgerBlocks ||
+         incoming.heatBlock != saved.heatBlock || incoming.shoeLimits != saved.shoeLimits;
 }
 
 String settingsSave(const Settings &incoming) {
@@ -112,8 +136,22 @@ String settingsSave(const Settings &incoming) {
   ok &= put(prefs, "layout", incoming.layout);
   ok &= put(prefs, "dateFormat", incoming.dateFormat);
   ok &= put(prefs, "timezone", incoming.timezone);
+  ok &= put(prefs, "ledgerColor", incoming.ledgerColor);
+  ok &= put(prefs, "heatColor", incoming.heatColor);
+  ok &= put(prefs, "ledgerBlocks", incoming.ledgerBlocks);
+  ok &= put(prefs, "heatBlock", incoming.heatBlock);
+  ok &= put(prefs, "shoeLimits", incoming.shoeLimits);
+  ok &= put(prefs, "shoes", incoming.shoes);
   prefs.end();
   return ok ? "" : "Could not write settings";
+}
+
+bool settingsSaveShoes(const String &shoes) {
+  Preferences prefs;
+  if (!prefs.begin("config", false)) return false;
+  const bool ok = put(prefs, "shoes", shoes);
+  prefs.end();
+  return ok;
 }
 
 bool settingsSaveWifi(const String &ssid, const String &password) {
@@ -128,7 +166,7 @@ bool settingsForgetSecrets() {
   Preferences prefs;
   if (!prefs.begin("config", false)) return false;
   bool ok = true;
-  for (const char *key : {"password", "clientSecret", "refreshToken"}) {
+  for (const char *key : {"password", "clientSecret", "refreshToken", "shoes"}) {
     // remove() also returns false for a key that was never there.
     prefs.remove(key);
     ok &= !prefs.isKey(key);
